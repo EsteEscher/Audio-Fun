@@ -1,0 +1,31 @@
+Contexte du projet : Fish Audio Studio (C# .NET 8 WinForms + Web HTML/CSS/JS)
+Dossier du projet : C:\Users\pi53hgb\Documents\GIT\Audio-Fun
+
+Rôle demandé :
+Agis comme un développeur Senior C# / .NET et Web (HTML/CSS/JS). Nous reprenons le développement du projet Fish Audio Studio situé dans `C:\Users\pi53hgb\Documents\GIT\Audio-Fun`.
+
+Architecture actuelle du projet :
+1. Version Desktop C# (.NET 8 Windows Forms + WPF MediaElement) :
+   - `FishAudioStudio.csproj` (`net8.0-windows`, `UseWindowsForms=true`, `UseWPF=true`, NuGet `NAudio` 2.2.1).
+   - `Models/` : `AppConfig.cs` (modèle gratuit par défaut `s2.1-pro-free`), `VoiceProfile.cs`, `DialogueLine.cs`, `DubbingCue.cs`, `SessionTake.cs`, `DspSettings.cs`.
+   - `Services/` :
+     - `FishAudioService.cs` (`POST https://api.fish.audio/v1/tts`, headers `Authorization: Bearer` + `model: s2.1-pro-free` + champ JSON `model`, correction WAV streaming via `WavHeaderSanitizer`).
+     - `WavHeaderSanitizer.cs` (corrige les en-têtes WAV streaming à taille `0xFFFFFFFF` pour `WaveFileReader` et détecte WAV vs MP3).
+     - `AudioPlayerService.cs` (lecteur NAudio en mémoire).
+     - `AudioMergerService.cs` (concaténation segments + silences via NAudio).
+     - `AudioEffectsService.cs` (découpe textes longs, trim silence, vitesse, EQ 3 bandes Biquad, compresseur broadcast, réverbération Schroeder, mixage BGM avec fondu, normalisation -1 dB).
+     - `VideoDubbingService.cs` (assemblage horodaté, extraction/mixage audio original via `MediaFoundationReader`, remux `.mp4` optionnel via `ffmpeg.exe`).
+     - `LocalStorageService.cs` (persistance `config.json` et `voices.json`).
+   - `Controls/` : `WaveformPanel.cs` (affichage forme d'onde), `VideoPreviewControl.cs` (`ElementHost` + `MediaElement`).
+   - `MainForm.cs` : 5 onglets (1. Bibliothèque de Voix, 2. Narration & Historique, 3. Studio Discussion, 4. Doublage Vidéo, 5. Lab Audio & Effets DSP) + thème Clair/Sombre + import/export `voices.json`.
+
+2. Version Web Portable (`web/`) :
+   - `web/index.html`, `web/style.css`, `web/app.js` : mêmes 5 onglets avec Web Audio API (fusion WAV PCM 16-bit, DSP, forme d'onde canvas, export vidéo doublée `.webm` via `MediaRecorder`), double thème Clair/Sombre, historique de session et compatibilité `voices.json`.
+   - `web/Lancer-Studio-Web.bat` + `web/server.ps1` (et `web/server.py`) : serveur local `http://127.0.0.1:8765/index.html` avec proxy `/api/tts` pour éviter le blocage CORS des navigateurs vers `api.fish.audio`.
+
+Points à vérifier en priorité au démarrage :
+1. Compiler et exécuter le projet C# dans `C:\Users\pi53hgb\Documents\GIT\Audio-Fun` (`dotnet build` et `dotnet run --project FishAudioStudio.csproj`) et vérifier qu'il n'y a aucune erreur suite à l'ajout de `WavHeaderSanitizer`, `WaveformPanel`, `VideoPreviewControl` et de l'onglet Lab Audio DSP.
+2. Tester le bouton "Tester la voix" en C# (vérifier que la lecture WAV streaming de Fish Audio fonctionne sans exception) et sur le Web via `web/Lancer-Studio-Web.bat`.
+
+Nouvelles instructions / suite souhaitée :
+[Décris ici ce que tu veux modifier, corriger ou ajouter ensuite]
