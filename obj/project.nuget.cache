@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "ui0Vd1Fgk3E=",
+  "dgSpecHash": "oa26bAhIdLQ=",
   "success": true,
-  "projectFilePath": "c:\\Users\\pi53hgb\\Documents\\song\\FishAudioStudio.csproj",
+  "projectFilePath": "C:\\Users\\pi53hgb\\Documents\\Audio-Fun\\FishAudioStudio.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\pi53hgb\\.nuget\\packages\\microsoft.netcore.platforms\\3.1.0\\microsoft.netcore.platforms.3.1.0.nupkg.sha512",
     "C:\\Users\\pi53hgb\\.nuget\\packages\\microsoft.win32.registry\\4.7.0\\microsoft.win32.registry.4.7.0.nupkg.sha512",

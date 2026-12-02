@@ -1,3 +1,4 @@
+using System.IO;
 using NAudio.MediaFoundation;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -59,8 +60,7 @@ public sealed class AudioMergerService
                     var memoryStream = new MemoryStream(sanitized, writable: false);
                     disposables.Add(memoryStream);
 
-                    bool isWav = WavHeaderSanitizer.IsWav(sanitized) ||
-                                 !string.Equals(segment.Format, "mp3", StringComparison.OrdinalIgnoreCase);
+                    bool isWav = WavHeaderSanitizer.ShouldReadAsWav(sanitized, segment.Format);
                     WaveStream reader = isWav
                         ? new WaveFileReader(memoryStream)
                         : new Mp3FileReader(memoryStream);

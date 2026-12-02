@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "c:\\Users\\pi53hgb\\Documents\\song\\FishAudioStudio.csproj": {}
+    "C:\\Users\\pi53hgb\\Documents\\Audio-Fun\\FishAudioStudio.csproj": {}
   },
   "projects": {
-    "c:\\Users\\pi53hgb\\Documents\\song\\FishAudioStudio.csproj": {
+    "C:\\Users\\pi53hgb\\Documents\\Audio-Fun\\FishAudioStudio.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "c:\\Users\\pi53hgb\\Documents\\song\\FishAudioStudio.csproj",
+        "projectUniqueName": "C:\\Users\\pi53hgb\\Documents\\Audio-Fun\\FishAudioStudio.csproj",
         "projectName": "FishAudioStudio",
-        "projectPath": "c:\\Users\\pi53hgb\\Documents\\song\\FishAudioStudio.csproj",
+        "projectPath": "C:\\Users\\pi53hgb\\Documents\\Audio-Fun\\FishAudioStudio.csproj",
         "packagesPath": "C:\\Users\\pi53hgb\\.nuget\\packages\\",
-        "outputPath": "c:\\Users\\pi53hgb\\Documents\\song\\obj\\",
+        "outputPath": "C:\\Users\\pi53hgb\\Documents\\Audio-Fun\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -71,7 +71,7 @@
             "Microsoft.NETCore.App": {
               "privateAssets": "all"
             },
-            "Microsoft.WindowsDesktop.App.WindowsForms": {
+            "Microsoft.WindowsDesktop.App": {
               "privateAssets": "none"
             }
           },

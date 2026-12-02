@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 
 namespace FishAudioStudio.Services;
 
@@ -45,7 +46,7 @@ public sealed class VideoDubbingService
             float[]? origSamples = null;
             if (!string.IsNullOrWhiteSpace(videoPath) && File.Exists(videoPath) && originalAudioVolume > 0.001f)
             {
-                origSamples = AudioEffectsService.DecodeFileToMonoFloatSamples(videoPath, SampleRate);
+                origSamples = AudioEffectsService.DecodeFileToMonoFloatSamples(videoPath!, SampleRate);
                 maxSamples = Math.Max(maxSamples, origSamples.Length);
             }
 

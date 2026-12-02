@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("FishAudioStudio")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1a1d85ee7c402856e2477992b548ffb80d03a476")]
 [assembly: System.Reflection.AssemblyProductAttribute("FishAudioStudio")]
 [assembly: System.Reflection.AssemblyTitleAttribute("FishAudioStudio")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

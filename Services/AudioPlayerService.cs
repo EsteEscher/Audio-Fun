@@ -1,3 +1,4 @@
+using System.IO;
 using NAudio.Wave;
 
 namespace FishAudioStudio.Services;
@@ -26,8 +27,7 @@ public sealed class AudioPlayerService : IDisposable
 
         var sanitized = WavHeaderSanitizer.SanitizeIfNeeded(audioBytes);
         _memoryStream = new MemoryStream(sanitized, writable: false);
-        bool isWav = WavHeaderSanitizer.IsWav(sanitized) ||
-                     (!string.Equals(format, "mp3", StringComparison.OrdinalIgnoreCase) && sanitized.Length >= 44);
+        bool isWav = WavHeaderSanitizer.ShouldReadAsWav(sanitized, format);
         _audioStream = isWav
             ? new WaveFileReader(_memoryStream)
             : new Mp3FileReader(_memoryStream);

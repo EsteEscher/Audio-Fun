@@ -1,3 +1,4 @@
+using System.IO;
 using FishAudioStudio.Models;
 using NAudio.MediaFoundation;
 using NAudio.Wave;
@@ -104,7 +105,7 @@ public sealed class AudioEffectsService
 
             if (!string.IsNullOrWhiteSpace(bgmFilePath) && File.Exists(bgmFilePath) && bgmVolume > 0.001f)
             {
-                MixBackgroundMusicInPlace(voiceSamples, sampleRate, bgmFilePath, bgmVolume);
+                MixBackgroundMusicInPlace(voiceSamples, sampleRate, bgmFilePath!, bgmVolume);
             }
 
             return EncodeMonoFloatSamples(voiceSamples, sampleRate, outputFormat);
@@ -159,7 +160,7 @@ public sealed class AudioEffectsService
 
             if (!string.IsNullOrWhiteSpace(settings.BgmFilePath) && File.Exists(settings.BgmFilePath) && settings.BgmVolume > 0.001f)
             {
-                MixBackgroundMusicInPlace(working, sampleRate, settings.BgmFilePath, settings.BgmVolume);
+                MixBackgroundMusicInPlace(working, sampleRate, settings.BgmFilePath!, settings.BgmVolume);
             }
 
             if (settings.Normalize)
@@ -183,8 +184,7 @@ public sealed class AudioEffectsService
     {
         var sanitized = WavHeaderSanitizer.SanitizeIfNeeded(bytes);
         using var ms = new MemoryStream(sanitized, writable: false);
-        bool isWav = WavHeaderSanitizer.IsWav(sanitized) ||
-                     !string.Equals(format, "mp3", StringComparison.OrdinalIgnoreCase);
+        bool isWav = WavHeaderSanitizer.ShouldReadAsWav(sanitized, format);
         using WaveStream reader = isWav
             ? new WaveFileReader(ms)
             : new Mp3FileReader(ms);
