@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fish Audio Studio — Atelier Audio &amp; Doublage Vidéo</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- HEADER PRINCIPAL -->
+    <header class="topbar">
+      <div class="topbar-main">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" />
+            </svg>
+          </div>
+          <div>
+            <h1>Fish Audio Studio</h1>
+            <p class="subtitle">Atelier vocal portable · TTS multi-voix, mixage DSP &amp; doublage vidéo</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span id="modelBadge" class="badge badge-free">s2.1-pro-free · Gratuit 0$</span>
+          <span id="apiKeyStatusPill" class="status-pill status-pill-warn">Clé API requise</span>
+
+          <button type="button" id="btnToggleSettings" class="btn btn-soft" aria-expanded="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            Paramètres API
+          </button>
+
+          <button type="button" id="btnToggleTheme" class="btn btn-icon" title="Basculer thème clair / sombre" aria-label="Basculer thème">
+            <span id="themeIcon">🌙</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- TIROIR PARAMETRES API -->
+      <div id="settingsDrawer" class="settings-drawer hidden">
+        <div class="config-bar">
+          <div class="field">
+            <label for="apiKey">Clé API Fish Audio</label>
+            <div class="input-group">
+              <input type="password" id="apiKey" placeholder="Collez votre clé API Fish Audio..." autocomplete="off" />
+              <button type="button" id="btnToggleKey" class="btn btn-soft">Afficher</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="modelSelect">Modèle vocal</label>
+            <input type="text" id="modelSelect" list="modelPresets" value="s2.1-pro-free" />
+            <datalist id="modelPresets">
+              <option value="s2.1-pro-free">s2.1-pro-free (Gratuit 0$)</option>
+              <option value="s2.1-pro"></option>
+              <option value="s2-pro"></option>
+              <option value="drama-3"></option>
+              <option value="s3-pro"></option>
+            </datalist>
+          </div>
+
+          <div class="field">
+            <label for="endpointUrl">Endpoint / Proxy CORS (optionnel)</label>
+            <input type="url" id="endpointUrl" value="https://api.fish.audio/v1/tts" />
+          </div>
+
+          <div class="config-actions">
+            <button type="button" id="btnSaveConfig" class="btn btn-primary">Sauvegarder</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- BANNIERE D'ACCUEIL -->
+    <div id="welcomeBanner" class="welcome-banner hidden">
+      <div class="welcome-content">
+        <span class="welcome-emoji">👋</span>
+        <div>
+          <strong>Bienvenue dans votre studio audio &amp; vidéo Fish Audio !</strong>
+          <p>Configurez votre clé API pour générer des voix gratuites (<code>s2.1-pro-free</code>), mixer des pistes et doubler vos vidéos.</p>
+        </div>
+      </div>
+      <button type="button" id="btnOpenSettingsFromBanner" class="btn btn-primary btn-sm">Configurer ma clé API</button>
+    </div>
+
+    <!-- NAVIGATION PAR ONGLETS -->
+    <nav class="nav-row" aria-label="Navigation principale">
+      <div class="tabs-pill" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="voices" role="tab" aria-selected="true">
+          <span class="tab-icon">🎙️</span>
+          <span>Voix</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="narration" role="tab" aria-selected="false">
+          <span class="tab-icon">✍️</span>
+          <span>Narration</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="dialogue" role="tab" aria-selected="false">
+          <span class="tab-icon">💬</span>
+          <span>Discussion</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="video" role="tab" aria-selected="false">
+          <span class="tab-icon">🎬</span>
+          <span>Doublage Vidéo</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="audiolab" role="tab" aria-selected="false">
+          <span class="tab-icon">🎛️</span>
+          <span>Lab Audio &amp; Effets</span>
+        </button>
+      </div>
+
+      <div class="tabs-right">
+        <button type="button" id="btnExportJson" class="btn btn-soft btn-sm" title="Exporter voices.json">
+          ⬇ voices.json
+        </button>
+        <label class="btn btn-soft btn-sm file-label" title="Importer voices.json">
+          ⬆ Importer voix
+          <input type="file" id="inputImportVoices" accept=".json,application/json" hidden />
+        </label>
+      </div>
+    </nav>
+
+    <!-- CONTENU DES ONGLETS -->
+    <main class="tab-panels">
+      <!-- ONGLET 1 : BIBLIOTHEQUE DE VOIX -->
+      <section id="tab-voices" class="tab-panel active">
+        <div class="split-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2>Mes voix enregistrées</h2>
+                <p class="card-subtitle">Profils vocaux utilisables dans la narration, les discussions et le doublage vidéo.</p>
+              </div>
+              <span id="voicesCount" class="count-pill">0 voix</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="voicesTable">
+                <thead>
+                  <tr>
+                    <th>Voix</th>
+                    <th>Langue / Style</th>
+                    <th>reference_id</th>
+                    <th class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="voicesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <div class="card-header">
+              <h2 id="voiceFormTitle">Nouvelle voix</h2>
+            </div>
+
+            <form id="voiceForm" class="stack">
+              <input type="hidden" id="editingVoiceId" />
+              <div class="field">
+                <label for="voiceName">Nom de la voix</label>
+                <input type="text" id="voiceName" placeholder="Ex: Alice, Narrateur FR..." required />
+              </div>
+              <div class="field">
+                <label for="voiceStyle">Langue / Style</label>
+                <input type="text" id="voiceStyle" placeholder="Ex: FR - Chaleureux, EN - Posé..." />
+              </div>
+              <div class="field">
+                <label for="voiceRefId">reference_id Fish Audio</label>
+                <input type="text" id="voiceRefId" placeholder="Ex: 933563129e564b19a115bedd57b7406a" required />
+              </div>
+              <div class="btn-row">
+                <button type="submit" class="btn btn-primary">Enregistrer la voix</button>
+                <button type="button" id="btnClearVoiceForm" class="btn btn-soft">Vider</button>
+              </div>
+            </form>
+
+            <hr class="divider" />
+
+            <div class="test-box stack">
+              <div class="field">
+                <label for="voiceTestPhrase">Tester cette voix en direct</label>
+                <textarea id="voiceTestPhrase" rows="3">Bonjour ! [chuckle] Ceci est un test de synthèse vocale avec Fish Audio.</textarea>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btnTestVoice" class="btn btn-accent">▶ Écouter un aperçu</button>
+              </div>
+              <audio id="voiceTestAudio" controls class="audio-player hidden"></audio>
+              <p id="voiceStatus" class="status-text">Stockage automatique dans le navigateur · Compatible avec voices.json.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 2 : NARRATION -->
+      <section id="tab-narration" class="tab-panel">
+        <div class="stack">
+          <div class="card stack">
+            <div class="card-header">
+              <div>
+                <h2>Studio de Narration</h2>
+                <p class="card-subtitle">Texte court ou long (découpage automatique par phrases + assemblage transparent).</p>
+              </div>
+              <label class="toggle-inline">
+                <input type="checkbox" id="chkNarrationSplitLong" checked />
+                <span>Découper automatiquement les textes longs (&gt; 400 car.)</span>
+              </label>
+            </div>
+
+            <div class="narration-voice-row">
+              <div class="field">
+                <label for="narrationVoiceSelect">Voix enregistrée</label>
+                <select id="narrationVoiceSelect"></select>
+              </div>
+              <div class="field">
+                <label for="narrationRefId">reference_id personnalisé</label>
+                <input type="text" id="narrationRefId" placeholder="Laissez vide pour voix par défaut ou collez un ID" />
+              </div>
+              <div class="field field-sm">
+                <label for="narrationFormat">Format</label>
+                <select id="narrationFormat">
+                  <option value="wav">WAV</option>
+                  <option value="mp3">MP3</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="emotion-bar">
+              <span class="emotion-label">✨ Émotions :</span>
+              <div id="narrationEmotionBtns" class="emotion-buttons"></div>
+            </div>
+
+            <div class="field">
+              <div class="field-label-row">
+                <label for="narrationText">Script à narrer</label>
+                <span id="narrationCharCount" class="muted">0 caractère</span>
+              </div>
+              <textarea id="narrationText" rows="8" placeholder="Écrivez votre narration ici... Exemple : [excited] Bonjour à tous ! [chuckle] Bienvenue dans cet épisode."></textarea>
+            </div>
+
+            <div class="player-deck">
+              <div class="btn-row">
+                <button type="button" id="btnNarrationGenerate" class="btn btn-primary">✨ Générer l'audio</button>
+                <button type="button" id="btnNarrationCancel" class="btn btn-danger" disabled>Annuler</button>
+              </div>
+
+              <div class="player-controls">
+                <audio id="narrationAudio" controls class="audio-player"></audio>
+                <button type="button" id="btnNarrationToLab" class="btn btn-secondary" disabled>🎛️ Envoyer au Lab Audio</button>
+                <button type="button" id="btnNarrationDownload" class="btn btn-success" disabled>⬇ Télécharger</button>
+              </div>
+            </div>
+
+            <p id="narrationStatus" class="status-text">Prêt pour la génération.</p>
+          </div>
+
+          <!-- HISTORIQUE DE SESSION -->
+          <div class="card stack">
+            <div class="card-header">
+              <div>
+                <h2>Historique des prises (session)</h2>
+                <p class="card-subtitle">Réécoutez, téléchargez ou envoyez vos dernières générations vers le Lab Audio.</p>
+              </div>
+              <button type="button" id="btnClearHistory" class="btn btn-soft btn-sm">Vider l'historique</button>
+            </div>
+            <div id="historyList" class="history-list">
+              <p class="muted">Aucune génération effectuée durant cette session.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 3 : STUDIO DISCUSSION -->
+      <section id="tab-dialogue" class="tab-panel">
+        <div class="stack">
+          <div class="card stack">
+            <div class="card-header">
+              <div>
+                <h2>Import rapide de script</h2>
+                <p class="card-subtitle">Collez un dialogue au format <code>NomVoix: Texte de la réplique</code> ou importez un projet JSON.</p>
+              </div>
+              <div class="btn-row">
+                <button type="button" id="btnLoadSampleScript" class="btn btn-soft btn-sm">✨ Charger un exemple</button>
+                <button type="button" id="btnExportDialogueJson" class="btn btn-soft btn-sm">⬇ Sauvegarder script</button>
+                <label class="btn btn-soft btn-sm file-label">
+                  ⬆ Charger script
+                  <input type="file" id="inputImportDialogueJson" accept=".json,application/json" hidden />
+                </label>
+              </div>
+            </div>
+            <div class="import-row">
+              <textarea id="rawScriptInput" rows="3" placeholder="Alice: [excited] Salut Bob ! Tu as testé Fish Audio ?&#10;Bob: [chuckle] Oui, le modèle gratuit s2.1-pro-free est bluffant !"></textarea>
+              <button type="button" id="btnParseScript" class="btn btn-secondary">Convertir en lignes →</button>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <div class="card-header">
+              <div>
+                <h2>Montage des répliques</h2>
+                <p class="card-subtitle">Appels séquentiels automatiques, normalisation optionnelle et pauses calibrées.</p>
+              </div>
+              <div class="btn-row">
+                <label class="toggle-inline">
+                  <input type="checkbox" id="chkDialogueNormalize" checked />
+                  <span>Normaliser le volume (-1 dB)</span>
+                </label>
+                <button type="button" id="btnAddDialogueRow" class="btn btn-primary btn-sm">+ Ajouter une réplique</button>
+                <button type="button" id="btnClearDialogue" class="btn btn-soft btn-sm">Tout effacer</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table" id="dialogueTable">
+                <thead>
+                  <tr>
+                    <th style="width: 44px;">#</th>
+                    <th style="width: 220px;">Interlocuteur</th>
+                    <th>Réplique (avec balises [émotion])</th>
+                    <th style="width: 130px;">Silence (ms)</th>
+                    <th style="width: 145px;">Ordre</th>
+                  </tr>
+                </thead>
+                <tbody id="dialogueTableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="player-deck">
+              <div class="btn-row">
+                <button type="button" id="btnDialogueGenerate" class="btn btn-primary">🎙️ Générer la discussion</button>
+                <button type="button" id="btnDialogueCancel" class="btn btn-danger" disabled>Annuler</button>
+              </div>
+
+              <div class="progress-wrap">
+                <progress id="dialogueProgress" value="0" max="100"></progress>
+                <span id="dialogueProgressPct" class="count-pill">0%</span>
+              </div>
+
+              <div class="player-controls">
+                <audio id="dialogueAudio" controls class="audio-player"></audio>
+                <button type="button" id="btnDialogueToLab" class="btn btn-secondary" disabled>🎛️ Lab Audio</button>
+                <button type="button" id="btnDialogueDownload" class="btn btn-success" disabled>⬇ Exporter (.wav)</button>
+              </div>
+            </div>
+
+            <p id="dialogueStatus" class="status-text">Ajoutez des répliques ou importez un script brut, puis lancez la génération.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 4 : DOUBLAGE VIDEO -->
+      <section id="tab-video" class="tab-panel">
+        <div class="stack">
+          <div class="split-grid">
+            <!-- Colonne gauche : Lecteur Vidéo & Mixage -->
+            <div class="card stack">
+              <div class="card-header">
+                <div>
+                  <h2>Studio Vidéo &amp; Remplacement de Voix</h2>
+                  <p class="card-subtitle">Chargez une vidéo locale, remplacez ou atténuez sa piste d'origine, puis exportez la vidéo doublée.</p>
+                </div>
+                <label class="btn btn-primary btn-sm file-label">
+                  🎬 Choisir une vidéo
+                  <input type="file" id="inputVideoFile" accept="video/*" hidden />
+                </label>
+              </div>
+
+              <div class="video-stage">
+                <video id="dubVideoPlayer" controls playsinline class="video-element"></video>
+                <div id="videoPlaceholder" class="video-placeholder">
+                  <span>🎬</span>
+                  <p>Sélectionnez une vidéo (<code>.mp4</code>, <code>.webm</code>, <code>.mov</code>) pour commencer le doublage.</p>
+                </div>
+              </div>
+
+              <div class="video-controls-bar">
+                <button type="button" id="btnCaptureTimecode" class="btn btn-accent btn-sm" disabled>
+                  ⏱️ Capturer timecode (<span id="lblVideoTime">0.00 s</span>)
+                </button>
+                <button type="button" id="btnPreviewDubSync" class="btn btn-secondary btn-sm" disabled>
+                  ▶ Prévisualiser vidéo + doublage
+                </button>
+                <button type="button" id="btnStopDubSync" class="btn btn-soft btn-sm" disabled>
+                  ■ Stop
+                </button>
+              </div>
+
+              <div class="mix-sliders">
+                <div class="slider-field">
+                  <div class="field-label-row">
+                    <label for="rngOriginalVideoVol">Audio original vidéo (0% = voix remplacées)</label>
+                    <span id="lblOriginalVideoVol" class="count-pill">0%</span>
+                  </div>
+                  <input type="range" id="rngOriginalVideoVol" min="0" max="100" value="0" />
+                </div>
+                <div class="slider-field">
+                  <div class="field-label-row">
+                    <label for="rngDubVoiceVol">Volume des voix doublées</label>
+                    <span id="lblDubVoiceVol" class="count-pill">100%</span>
+                  </div>
+                  <input type="range" id="rngDubVoiceVol" min="0" max="150" value="100" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Colonne droite : Timeline des répliques horodatées -->
+            <div class="card stack">
+              <div class="card-header">
+                <div>
+                  <h2>Timeline de Doublage</h2>
+                  <p class="card-subtitle">Positionnez chaque réplique à la seconde exacte sur la vidéo.</p>
+                </div>
+                <div class="btn-row">
+                  <button type="button" id="btnAddDubCue" class="btn btn-primary btn-sm">+ Réplique</button>
+                  <button type="button" id="btnClearDubCues" class="btn btn-soft btn-sm">Vider</button>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table class="data-table" id="dubCuesTable">
+                  <thead>
+                    <tr>
+                      <th style="width: 95px;">Début (s)</th>
+                      <th style="width: 150px;">Voix</th>
+                      <th>Texte doublé</th>
+                      <th style="width: 60px;">Suppr.</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dubCuesBody"></tbody>
+                </table>
+              </div>
+
+              <div class="btn-row">
+                <button type="button" id="btnGenerateDubTrack" class="btn btn-primary" disabled>
+                  🎙️ Générer &amp; assembler le doublage
+                </button>
+                <button type="button" id="btnCancelDub" class="btn btn-danger" disabled>Annuler</button>
+              </div>
+
+              <div class="progress-wrap">
+                <progress id="dubProgress" value="0" max="100"></progress>
+                <span id="dubProgressPct" class="count-pill">0%</span>
+              </div>
+
+              <div class="player-deck">
+                <button type="button" id="btnExportDubAudio" class="btn btn-success btn-sm" disabled>
+                  ⬇ Audio doublé (.wav)
+                </button>
+                <button type="button" id="btnExportDubVideo" class="btn btn-accent btn-sm" disabled>
+                  🎬 Exporter Vidéo doublée (.webm)
+                </button>
+              </div>
+
+              <p id="dubStatus" class="status-text">Chargez une vidéo puis capturez des timecodes pour placer vos répliques.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ONGLET 5 : LAB AUDIO & EFFETS DSP -->
+      <section id="tab-audiolab" class="tab-panel">
+        <div class="stack">
+          <div class="card stack">
+            <div class="card-header">
+              <div>
+                <h2>Laboratoire Audio &amp; Mastering (Web Audio DSP)</h2>
+                <p class="card-subtitle">Visualisez la forme d'onde, appliquez des effets studio, ajoutez une musique de fond et normalisez le rendu.</p>
+              </div>
+              <div class="btn-row">
+                <label class="btn btn-primary btn-sm file-label">
+                  📂 Importer un audio (WAV/MP3)
+                  <input type="file" id="inputLabAudioFile" accept="audio/*" hidden />
+                </label>
+                <button type="button" id="btnLabLoadNarration" class="btn btn-soft btn-sm">Charger Narration</button>
+                <button type="button" id="btnLabLoadDialogue" class="btn btn-soft btn-sm">Charger Discussion</button>
+              </div>
+            </div>
+
+            <!-- Forme d'onde -->
+            <div class="waveform-box">
+              <canvas id="labWaveformCanvas" width="1100" height="140"></canvas>
+              <div class="waveform-meta">
+                <span id="labSourceInfo" class="muted">Aucune piste chargée dans le Lab Audio.</span>
+                <span id="labDurationInfo" class="count-pill">0.00 s</span>
+              </div>
+            </div>
+
+            <!-- Presets rapides -->
+            <div class="emotion-bar">
+              <span class="emotion-label">🎚️ Préréglages DSP :</span>
+              <div class="emotion-buttons">
+                <button type="button" class="emotion-chip dsp-preset" data-preset="flat">Neutre</button>
+                <button type="button" class="emotion-chip dsp-preset" data-preset="podcast">Podcast Clair</button>
+                <button type="button" class="emotion-chip dsp-preset" data-preset="warm">Voix Chaude</button>
+                <button type="button" class="emotion-chip dsp-preset" data-preset="radio">Radio / Talkie</button>
+                <button type="button" class="emotion-chip dsp-preset" data-preset="cinema">Cinéma / Hall</button>
+              </div>
+            </div>
+
+            <!-- Grille des réglages DSP & Mixage BGM -->
+            <div class="dsp-grid">
+              <div class="test-box stack">
+                <h3>Égaliseur &amp; Dynamique</h3>
+
+                <div class="slider-field">
+                  <div class="field-label-row">
+                    <label for="dspSpeed">Vitesse / Tempo</label>
+                    <span id="lblDspSpeed" class="count-pill">1.00x</span>
+                  </div>
+                  <input type="range" id="dspSpeed" min="0.6" max="1.6" step="0.05" value="1" />
+                </div>
+
+                <div class="slider-field">
+                  <div class="field-label-row">
+                    <label for="dspBass">Graves (120 Hz)</label>
+                    <span id="lblDspBass" class="count-pill">0 dB</span>
+                  </div>
+                  <input type="range" id="dspBass" min="-12" max="12" step="1" value="0" />
+                </div>
+
+                <div class="slider-field">
+                  <div class="field-label-row">
+                    <label for="dspMid">Médiums (1.2 kHz)</label>
+                    <span id="lblDspMid" class="count-pill">0 dB</span>
+                  </div>
+                  <input type="range" id="dspMid" min="-12" max="12" step="1" value="0" />
+                </div>
+
+                <div class="slider-field">
+                  <div class="field-label-row">
+                    <label for="dspTreble">Aigus (6 kHz)</label>
+                    <span id="lblDspTreble" class="count-pill">0 dB</span>
+                  </div>
+                  <input type="range" id="dspTreble" min="-12" max="12" step="1" value="0" />
+                </div>
+              </div>
+
+              <div class="test-box stack">
+                <h3>Espace, Nettoyage &amp; Musique de fond (BGM)</h3>
+
+                <div class="slider-field">
+                  <div class="field-label-row">
+                    <label for="dspReverb">Réverbération (Room)</label>
+                    <span id="lblDspReverb" class="count-pill">0%</span>
+                  </div>
+                  <input type="range" id="dspReverb" min="0" max="60" step="2" value="0" />
+                </div>
+
+                <div class="toggle-grid">
+                  <label class="toggle-inline">
+                    <input type="checkbox" id="dspCompressor" checked />
+                    <span>Compresseur broadcast</span>
+                  </label>
+                  <label class="toggle-inline">
+                    <input type="checkbox" id="dspNormalize" checked />
+                    <span>Normaliser (-1 dB)</span>
+                  </label>
+                  <label class="toggle-inline">
+                    <input type="checkbox" id="dspTrimSilence" />
+                    <span>Couper les silences début/fin</span>
+                  </label>
+                </div>
+
+                <hr class="divider" />
+
+                <div class="field">
+                  <div class="field-label-row">
+                    <label>Musique de fond / Ambiance (bouclée automatiquement)</label>
+                    <button type="button" id="btnClearBgm" class="btn btn-soft btn-sm hidden">Retirer BGM</button>
+                  </div>
+                  <label class="btn btn-soft btn-sm file-label">
+                    🎵 Choisir une musique de fond...
+                    <input type="file" id="inputBgmFile" accept="audio/*" hidden />
+                  </label>
+                  <span id="lblBgmName" class="muted">Aucune musique sélectionnée.</span>
+                </div>
+
+                <div class="slider-field">
+                  <div class="field-label-row">
+                    <label for="dspBgmVolume">Volume musique de fond</label>
+                    <span id="lblDspBgmVolume" class="count-pill">18%</span>
+                  </div>
+                  <input type="range" id="dspBgmVolume" min="0" max="80" step="1" value="18" />
+                </div>
+              </div>
+            </div>
+
+            <div class="player-deck">
+              <div class="btn-row">
+                <button type="button" id="btnApplyDsp" class="btn btn-primary" disabled>🎛️ Appliquer le mastering</button>
+                <button type="button" id="btnResetDsp" class="btn btn-soft">Réinitialiser</button>
+              </div>
+              <div class="player-controls">
+                <audio id="labAudioPlayer" controls class="audio-player"></audio>
+                <button type="button" id="btnLabDownload" class="btn btn-success" disabled>⬇ Exporter Master (.wav)</button>
+              </div>
+            </div>
+
+            <p id="labStatus" class="status-text">Importez un fichier audio ou chargez une piste générée pour appliquer des effets.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- NOTIFICATIONS TOAST -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
