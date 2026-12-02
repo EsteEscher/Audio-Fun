@@ -2,7 +2,12 @@
   "use strict";
 
   const DEFAULT_MODEL = "s2.1-pro-free";
-  const DEFAULT_ENDPOINT = "https://api.fish.audio/v1/tts";
+  const FISH_API_URL = "https://api.fish.audio/v1/tts";
+  const LOCAL_PROXY_URL = "http://127.0.0.1:8765/api/tts";
+  const IS_LOCAL_SERVER =
+    window.location.protocol.startsWith("http") &&
+    (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost");
+  const DEFAULT_ENDPOINT = IS_LOCAL_SERVER ? "/api/tts" : FISH_API_URL;
   const STORAGE_CONFIG_KEY = "fish_audio_studio_config_v1";
   const STORAGE_VOICES_KEY = "fish_audio_studio_voices_v1";
   const STORAGE_THEME_KEY = "fish_audio_studio_theme_v1";
@@ -427,10 +432,14 @@
       const raw = localStorage.getItem(STORAGE_CONFIG_KEY);
       if (!raw) return { apiKey: "", model: DEFAULT_MODEL, endpointUrl: DEFAULT_ENDPOINT };
       const parsed = JSON.parse(raw);
+      let endpointUrl = parsed.endpointUrl || DEFAULT_ENDPOINT;
+      if (IS_LOCAL_SERVER && endpointUrl === FISH_API_URL) {
+        endpointUrl = "/api/tts";
+      }
       return {
         apiKey: parsed.apiKey || "",
         model: parsed.model || DEFAULT_MODEL,
-        endpointUrl: parsed.endpointUrl || DEFAULT_ENDPOINT
+        endpointUrl
       };
     } catch {
       return { apiKey: "", model: DEFAULT_MODEL, endpointUrl: DEFAULT_ENDPOINT };
@@ -1710,28 +1719,43 @@
     }
 
     const model = getActiveModel();
-    const endpoint = el.endpointUrl.value.trim() || DEFAULT_ENDPOINT;
+    const configuredEndpoint = el.endpointUrl.value.trim() || DEFAULT_ENDPOINT;
 
     const payload = { text, format, model };
     if (referenceId) payload.reference_id = referenceId;
 
+    const requestInit = {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "model": model
+      },
+      body: JSON.stringify(payload),
+      signal
+    };
+
     let response;
     try {
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-          "model": model
-        },
-        body: JSON.stringify(payload),
-        signal
-      });
+      response = await fetch(configuredEndpoint, requestInit);
     } catch (err) {
       if (err.name === "AbortError") throw err;
-      throw new Error(
-        `Requête réseau bloquée (${err.message}). Si CORS bloque api.fish.audio depuis le navigateur, configurez un proxy dans « Paramètres API » ou utilisez l'application C# WinForms.`
-      );
+
+      // Si ouvert depuis file:// ou bloqué par CORS, tente automatiquement le proxy local s'il tourne
+      if (configuredEndpoint === FISH_API_URL) {
+        try {
+          response = await fetch(LOCAL_PROXY_URL, requestInit);
+        } catch (proxyErr) {
+          if (proxyErr.name === "AbortError") throw proxyErr;
+          throw new Error(
+            "Requête bloquée par CORS du navigateur. Double-cliquez sur « web/Lancer-Studio-Web.bat » pour ouvrir la version web avec son proxy local intégré."
+          );
+        }
+      } else {
+        throw new Error(
+          `Impossible de joindre l'endpoint (${err.message}). Vérifiez que « web/Lancer-Studio-Web.bat » est bien lancé.`
+        );
+      }
     }
 
     if (!response.ok) {
@@ -1743,7 +1767,40 @@
       );
     }
 
-    return await response.arrayBuffer();
+    const rawBuffer = await response.arrayBuffer();
+    return sanitizeWavArrayBuffer(rawBuffer);
+  }
+
+  function sanitizeWavArrayBuffer(arrayBuffer) {
+    if (!arrayBuffer || arrayBuffer.byteLength < 44) return arrayBuffer;
+    const bytes = new Uint8Array(arrayBuffer);
+    const isRiff =
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x41 && bytes[10] === 0x56 && bytes[11] === 0x45;
+    if (!isRiff) return arrayBuffer;
+
+    const view = new DataView(arrayBuffer);
+    const expectedRiffSize = arrayBuffer.byteLength - 8;
+    const riffSize = view.getUint32(4, true);
+    if (riffSize === 0xffffffff || riffSize === 0 || riffSize > expectedRiffSize) {
+      view.setUint32(4, expectedRiffSize, true);
+    }
+
+    let offset = 12;
+    while (offset + 8 <= arrayBuffer.byteLength) {
+      const id = String.fromCharCode(bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]);
+      const chunkSize = view.getUint32(offset + 4, true);
+      const maxRem = arrayBuffer.byteLength - (offset + 8);
+      if (id === "data") {
+        if (chunkSize === 0xffffffff || chunkSize === 0 || chunkSize > maxRem) {
+          view.setUint32(offset + 4, maxRem, true);
+        }
+        break;
+      }
+      if (chunkSize > maxRem) break;
+      offset += 8 + chunkSize + (chunkSize & 1);
+    }
+    return arrayBuffer;
   }
 
   // --- Utilitaires Audio & WAV ---

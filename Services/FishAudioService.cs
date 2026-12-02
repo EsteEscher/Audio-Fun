@@ -105,7 +105,8 @@ public sealed class FishAudioService : IDisposable
             throw new FishAudioException(message, status);
         }
 
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        var rawBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        return WavHeaderSanitizer.SanitizeIfNeeded(rawBytes);
     }
 
     public void Dispose()

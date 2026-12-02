@@ -55,12 +55,15 @@ public sealed class AudioMergerService
 
                 if (segment.AudioBytes.Length > 0)
                 {
-                    var memoryStream = new MemoryStream(segment.AudioBytes, writable: false);
+                    var sanitized = WavHeaderSanitizer.SanitizeIfNeeded(segment.AudioBytes);
+                    var memoryStream = new MemoryStream(sanitized, writable: false);
                     disposables.Add(memoryStream);
 
-                    WaveStream reader = string.Equals(segment.Format, "mp3", StringComparison.OrdinalIgnoreCase)
-                        ? new Mp3FileReader(memoryStream)
-                        : new WaveFileReader(memoryStream);
+                    bool isWav = WavHeaderSanitizer.IsWav(sanitized) ||
+                                 !string.Equals(segment.Format, "mp3", StringComparison.OrdinalIgnoreCase);
+                    WaveStream reader = isWav
+                        ? new WaveFileReader(memoryStream)
+                        : new Mp3FileReader(memoryStream);
 
                     disposables.Add(reader);
                     providers.Add(NormalizeProvider(reader.ToSampleProvider()));

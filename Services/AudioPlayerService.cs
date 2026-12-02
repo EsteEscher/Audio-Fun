@@ -24,10 +24,13 @@ public sealed class AudioPlayerService : IDisposable
         ArgumentNullException.ThrowIfNull(audioBytes);
         Stop();
 
-        _memoryStream = new MemoryStream(audioBytes, writable: false);
-        _audioStream = string.Equals(format, "mp3", StringComparison.OrdinalIgnoreCase)
-            ? new Mp3FileReader(_memoryStream)
-            : new WaveFileReader(_memoryStream);
+        var sanitized = WavHeaderSanitizer.SanitizeIfNeeded(audioBytes);
+        _memoryStream = new MemoryStream(sanitized, writable: false);
+        bool isWav = WavHeaderSanitizer.IsWav(sanitized) ||
+                     (!string.Equals(format, "mp3", StringComparison.OrdinalIgnoreCase) && sanitized.Length >= 44);
+        _audioStream = isWav
+            ? new WaveFileReader(_memoryStream)
+            : new Mp3FileReader(_memoryStream);
 
         _outputDevice = new WaveOutEvent();
         _outputDevice.PlaybackStopped += OnDevicePlaybackStopped;

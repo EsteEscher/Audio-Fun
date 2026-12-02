@@ -17,8 +17,8 @@ dotnet run --project FishAudioStudio.csproj
 ```
 
 ### 2. Version Web Portable (`web/`)
-Ouvrez simplement `web/index.html` dans Chrome, Edge ou Firefox.
-> **Note CORS** : si votre navigateur bloque les requêtes directes vers `https://api.fish.audio/v1/tts`, indiquez un proxy CORS local dans **Paramètres API → Endpoint / Proxy** ou utilisez la version Desktop C#.
+Double-cliquez sur **`web/Lancer-Studio-Web.bat`** (Windows) ou lancez `python web/server.py` (macOS/Linux).
+Cela démarre un petit serveur local (`http://127.0.0.1:8765/index.html`) avec proxy intégré (`/api/tts`) pour contourner automatiquement le blocage CORS des navigateurs vers `api.fish.audio`.
 
 ---
 
@@ -36,6 +36,6 @@ Ouvrez simplement `web/index.html` dans Chrome, Edge ou Firefox.
 - **2. Narration** : synthèse de texte simple ou long (découpe automatique par phrases), insertion de balises d'émotion (`[excited]`, `[chuckle]`, `[whisper]`, etc.), normalisation (`-1 dB`) et ajout de musique de fond (BGM).
 - **3. Studio Discussion** : import de script brut (`NomVoix: Texte`), grille de répliques avec silence réglable (`ms`), appels API séquentiels et fusion audio en `.wav` ou `.mp3`.
 - **4. Doublage Vidéo** :
-  - Chargez une vidéo, placez vos répliques horodatées (capture de timecode sur le Web), réglez le volume de la piste originale (`0%` pour remplacer totalement les voix) et générez la piste doublée.
+  - Chargez une vidéo avec aperçu intégré, capturez vos timecodes en direct, réglez le volume de la piste originale (`0%` pour remplacer totalement les voix) et générez la piste doublée synchronisée.
   - **Export vidéo** : `.webm` natif dans le navigateur ; `.mp4` en C# via `ffmpeg.exe` (si présent sur le `PATH` ou sélectionné manuellement).
-- **5. Lab Audio & Effets *(version Web)*** : visualisation de la forme d'onde, préréglages DSP (*Podcast*, *Chaude*, *Radio*, *Cinéma*), égaliseur 3 bandes, vitesse, réverbération, compresseur, découpe des silences et mixage BGM.
+- **5. Lab Audio & Effets DSP** : visualisation de la forme d'onde, préréglages DSP (*Podcast*, *Chaude*, *Radio*, *Cinéma*), égaliseur 3 bandes, vitesse, réverbération, compresseur, découpe des silences et mixage BGM.

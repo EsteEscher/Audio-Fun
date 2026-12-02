@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json;
+using FishAudioStudio.Controls;
 using FishAudioStudio.Models;
 using FishAudioStudio.Services;
 using NAudio.Wave;
@@ -7,11 +8,12 @@ using NAudio.Wave;
 namespace FishAudioStudio;
 
 /// <summary>
-/// Fenêtre principale de Fish Audio Studio (.NET 8 WinForms) avec 4 onglets :
+/// Fenêtre principale de Fish Audio Studio (.NET 8 WinForms) avec 5 onglets :
 /// 1. Bibliothèque de Voix (voices.json)
-/// 2. Narration (texte simple/long, émotions, normalisation & BGM)
-/// 3. Studio Discussion (multi-voix séquentiel, scripts JSON, fusion NAudio + BGM)
-/// 4. Doublage Vidéo (répliques horodatées, mixage audio vidéo & remux FFmpeg optionnel)
+/// 2. Narration & Mixage (texte simple/long, émotions, compteur, BGM, historique)
+/// 3. Studio Discussion (multi-voix séquentiel, scripts JSON, exemple, fusion NAudio + BGM)
+/// 4. Doublage Vidéo (aperçu vidéo intégré, capture timecode, mixage audio & remux FFmpeg)
+/// 5. Lab Audio & Effets DSP (forme d'onde, préréglages, vitesse, EQ 3 bandes, compresseur, réverbération, trim, BGM)
 /// </summary>
 public sealed class MainForm : Form
 {
@@ -40,6 +42,7 @@ public sealed class MainForm : Form
     private List<VoiceProfile> _voices = new();
     private readonly BindingList<DialogueRowViewModel> _dialogueRows = new();
     private readonly BindingList<DubCueRowViewModel> _dubCueRows = new();
+    private readonly BindingList<SessionTake> _sessionHistory = new();
 
     private byte[]? _narrationAudioBytes;
     private string _narrationAudioFormat = "wav";
@@ -50,6 +53,12 @@ public sealed class MainForm : Form
     private byte[]? _dubAudioBytes;
     private string _dubAudioFormat = "wav";
 
+    private float[]? _labSourceSamples;
+    private int _labSampleRate = AudioEffectsService.DefaultSampleRate;
+    private byte[]? _labMasterBytes;
+    private string _labMasterFormat = "wav";
+    private string? _labBgmPath;
+
     private string? _narrationBgmPath;
     private string? _dialogueBgmPath;
     private string? _dubVideoPath;
@@ -57,6 +66,10 @@ public sealed class MainForm : Form
     private CancellationTokenSource? _activeCts;
     private string _activePlayerContext = string.Empty;
     private readonly System.Windows.Forms.Timer _playbackTimer = new() { Interval = 250 };
+    private readonly System.Windows.Forms.Timer _videoTimer = new() { Interval = 200 };
+    private bool _darkMode;
+
+    private TabControl _tabs = null!;
 
     // --- Barre de configuration ---
     private TextBox _txtApiKey = null!;
@@ -64,6 +77,7 @@ public sealed class MainForm : Form
     private ComboBox _cmbModel = null!;
     private Button _btnSaveConfig = null!;
     private Label _lblModelStatus = null!;
+    private Button _btnThemeToggle = null!;
 
     // --- Onglet 1 : Bibliothèque de Voix ---
     private DataGridView _dgvVoices = null!;
@@ -82,6 +96,7 @@ public sealed class MainForm : Form
     private ComboBox _cmbNarrationVoice = null!;
     private TextBox _txtNarrationRefId = null!;
     private TextBox _txtNarrationText = null!;
+    private Label _lblNarrationCharCount = null!;
     private ComboBox _cmbNarrationFormat = null!;
     private CheckBox _chkNarrationSplitLong = null!;
     private CheckBox _chkNarrationNormalize = null!;
@@ -92,8 +107,10 @@ public sealed class MainForm : Form
     private Button _btnNarrationPlay = null!;
     private Button _btnNarrationPause = null!;
     private Button _btnNarrationStop = null!;
+    private Button _btnNarrationToLab = null!;
     private Button _btnNarrationExport = null!;
     private Label _lblNarrationStatus = null!;
+    private ListBox _lstHistory = null!;
     private bool _suppressNarrationComboSync;
 
     // --- Onglet 3 : Studio Discussion ---
@@ -112,10 +129,15 @@ public sealed class MainForm : Form
     private Button _btnDialoguePlay = null!;
     private Button _btnDialoguePause = null!;
     private Button _btnDialogueStop = null!;
+    private Button _btnDialogueToLab = null!;
     private Button _btnDialogueExport = null!;
 
     // --- Onglet 4 : Doublage Vidéo ---
+    private VideoPreviewControl _videoPreview = null!;
     private Label _lblDubVideoPath = null!;
+    private Label _lblVideoTime = null!;
+    private Button _btnCaptureTimecode = null!;
+    private Button _btnPreviewDubSync = null!;
     private DataGridView _dgvDubCues = null!;
     private DataGridViewComboBoxColumn _colDubSpeaker = null!;
     private NumericUpDown _numDubOrigVol = null!;
@@ -128,21 +150,56 @@ public sealed class MainForm : Form
     private Button _btnDubPlay = null!;
     private Button _btnDubPause = null!;
     private Button _btnDubStop = null!;
+    private Button _btnDubToLab = null!;
     private Button _btnDubExportAudio = null!;
     private Button _btnDubExportVideo = null!;
 
+    // --- Onglet 5 : Lab Audio & Effets DSP ---
+    private WaveformPanel _waveformPanel = null!;
+    private Label _lblLabSource = null!;
+    private TrackBar _trkLabSpeed = null!;
+    private Label _lblLabSpeedVal = null!;
+    private TrackBar _trkLabBass = null!;
+    private Label _lblLabBassVal = null!;
+    private TrackBar _trkLabMid = null!;
+    private Label _lblLabMidVal = null!;
+    private TrackBar _trkLabTreble = null!;
+    private Label _lblLabTrebleVal = null!;
+    private TrackBar _trkLabReverb = null!;
+    private Label _lblLabReverbVal = null!;
+    private CheckBox _chkLabCompressor = null!;
+    private CheckBox _chkLabNormalize = null!;
+    private CheckBox _chkLabTrimSilence = null!;
+    private Label _lblLabBgm = null!;
+    private NumericUpDown _numLabBgmVol = null!;
+    private ComboBox _cmbLabFormat = null!;
+    private Button _btnLabApply = null!;
+    private Button _btnLabPlay = null!;
+    private Button _btnLabPause = null!;
+    private Button _btnLabStop = null!;
+    private Button _btnLabExport = null!;
+    private Label _lblLabStatus = null!;
+
     public MainForm()
     {
-        Text = "Fish Audio Studio — Synthèse Vocale, Mixage & Doublage (.NET 8)";
-        MinimumSize = new Size(1120, 760);
-        Size = new Size(1220, 820);
+        Text = "Fish Audio Studio — Atelier Audio & Doublage (.NET 8)";
+        MinimumSize = new Size(1160, 780);
+        Size = new Size(1260, 850);
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
 
         InitializeLayout();
         LoadPersistedState();
+        ApplyTheme(darkMode: false);
 
         _playbackTimer.Tick += OnPlaybackTimerTick;
+        _videoTimer.Tick += (_, _) =>
+        {
+            if (_videoPreview.HasMedia)
+            {
+                _lblVideoTime.Text = $"{_videoPreview.PositionSeconds:F2} s";
+            }
+        };
         _player.PlaybackStopped += (_, _) =>
         {
             if (IsDisposed) return;
@@ -156,6 +213,8 @@ public sealed class MainForm : Form
         _activeCts?.Dispose();
         _playbackTimer.Stop();
         _playbackTimer.Dispose();
+        _videoTimer.Stop();
+        _videoTimer.Dispose();
         _player.Dispose();
         _fishAudio.Dispose();
         base.OnFormClosing(e);
@@ -175,16 +234,16 @@ public sealed class MainForm : Form
 
         rootLayout.Controls.Add(BuildConfigPanel(), 0, 0);
 
-        var tabs = new TabControl
+        _tabs = new TabControl
         {
             Dock = DockStyle.Fill,
-            Padding = new Point(14, 6)
+            Padding = new Point(12, 6)
         };
 
         var tabVoices = new TabPage("1. Bibliothèque de Voix") { Padding = new Padding(8) };
         tabVoices.Controls.Add(BuildVoicesTab());
 
-        var tabNarration = new TabPage("2. Narration & Mixage") { Padding = new Padding(8) };
+        var tabNarration = new TabPage("2. Narration & Historique") { Padding = new Padding(8) };
         tabNarration.Controls.Add(BuildNarrationTab());
 
         var tabDialogue = new TabPage("3. Studio Discussion") { Padding = new Padding(8) };
@@ -193,9 +252,12 @@ public sealed class MainForm : Form
         var tabVideo = new TabPage("4. Doublage Vidéo") { Padding = new Padding(8) };
         tabVideo.Controls.Add(BuildVideoDubbingTab());
 
-        tabs.TabPages.AddRange(new[] { tabVoices, tabNarration, tabDialogue, tabVideo });
+        var tabLab = new TabPage("5. Lab Audio & Effets DSP") { Padding = new Padding(8) };
+        tabLab.Controls.Add(BuildAudioLabTab());
 
-        rootLayout.Controls.Add(tabs, 0, 1);
+        _tabs.TabPages.AddRange(new[] { tabVoices, tabNarration, tabDialogue, tabVideo, tabLab });
+
+        rootLayout.Controls.Add(_tabs, 0, 1);
         Controls.Add(rootLayout);
     }
 
@@ -221,7 +283,7 @@ public sealed class MainForm : Form
 
         _txtApiKey = new TextBox
         {
-            Width = 280,
+            Width = 240,
             UseSystemPasswordChar = true,
             PlaceholderText = "Collez votre clé API Fish Audio..."
         };
@@ -237,16 +299,16 @@ public sealed class MainForm : Form
 
         flow.Controls.Add(CreateMiddleLabel("   Modèle :"));
 
-        _cmbModel = new ComboBox { Width = 175, DropDownStyle = ComboBoxStyle.DropDown };
+        _cmbModel = new ComboBox { Width = 155, DropDownStyle = ComboBoxStyle.DropDown };
         _cmbModel.Items.AddRange(AvailableModels);
         _cmbModel.TextChanged += (_, _) => UpdateModelBadge();
         flow.Controls.Add(_cmbModel);
 
         _btnSaveConfig = new Button
         {
-            Text = "Sauvegarder config",
+            Text = "Sauvegarder",
             AutoSize = true,
-            BackColor = Color.FromArgb(0, 102, 204),
+            BackColor = Color.FromArgb(79, 70, 229),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Padding = new Padding(8, 2, 8, 2)
@@ -254,14 +316,22 @@ public sealed class MainForm : Form
         _btnSaveConfig.Click += OnSaveConfigClicked;
         flow.Controls.Add(_btnSaveConfig);
 
+        var btnImportVoices = new Button { Text = "⬆ Importer voices.json", AutoSize = true };
+        btnImportVoices.Click += OnImportVoicesJsonClicked;
+        var btnExportVoices = new Button { Text = "⬇ Exporter voices.json", AutoSize = true };
+        btnExportVoices.Click += OnExportVoicesJsonClicked;
+
+        _btnThemeToggle = new Button { Text = "🌙 Sombre", AutoSize = true };
+        _btnThemeToggle.Click += (_, _) => ApplyTheme(!_darkMode);
+
         _lblModelStatus = new Label
         {
             AutoSize = true,
-            Margin = new Padding(12, 6, 4, 0),
+            Margin = new Padding(10, 6, 4, 0),
             Font = new Font(Font, FontStyle.Bold)
         };
-        flow.Controls.Add(_lblModelStatus);
 
+        flow.Controls.AddRange(new Control[] { btnImportVoices, btnExportVoices, _btnThemeToggle, _lblModelStatus });
         group.Controls.Add(flow);
         return group;
     }
@@ -272,7 +342,7 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             Orientation = Orientation.Vertical,
-            SplitterDistance = 640
+            SplitterDistance = 660
         };
 
         _dgvVoices = new DataGridView
@@ -320,7 +390,7 @@ public sealed class MainForm : Form
         {
             Text = "Ajouter / Mettre à jour",
             AutoSize = true,
-            BackColor = Color.FromArgb(16, 124, 16),
+            BackColor = Color.FromArgb(5, 150, 105),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat
         };
@@ -333,7 +403,7 @@ public sealed class MainForm : Form
         {
             Text = "Supprimer",
             AutoSize = true,
-            BackColor = Color.FromArgb(180, 40, 40),
+            BackColor = Color.FromArgb(220, 38, 38),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat
         };
@@ -357,7 +427,7 @@ public sealed class MainForm : Form
         {
             Text = "▶ Tester la voix",
             AutoSize = true,
-            BackColor = Color.FromArgb(0, 102, 204),
+            BackColor = Color.FromArgb(79, 70, 229),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Padding = new Padding(8, 3, 8, 3)
@@ -386,6 +456,14 @@ public sealed class MainForm : Form
 
     private Control BuildNarrationTab()
     {
+        var split = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            SplitterDistance = 470
+        };
+
+        // Haut : Éditeur Narration
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -400,14 +478,14 @@ public sealed class MainForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var voiceBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 2, 0, 4) };
-        voiceBar.Controls.Add(CreateMiddleLabel("Voix enregistrée :"));
+        voiceBar.Controls.Add(CreateMiddleLabel("Voix :"));
 
-        _cmbNarrationVoice = new ComboBox { Width = 250, DropDownStyle = ComboBoxStyle.DropDownList };
+        _cmbNarrationVoice = new ComboBox { Width = 240, DropDownStyle = ComboBoxStyle.DropDownList };
         _cmbNarrationVoice.SelectedIndexChanged += OnNarrationVoiceChanged;
         voiceBar.Controls.Add(_cmbNarrationVoice);
 
-        voiceBar.Controls.Add(CreateMiddleLabel("   reference_id personnalisé :"));
-        _txtNarrationRefId = new TextBox { Width = 260, PlaceholderText = "Laissez vide pour voix par défaut ou saisissez un ID" };
+        voiceBar.Controls.Add(CreateMiddleLabel("   reference_id :"));
+        _txtNarrationRefId = new TextBox { Width = 250, PlaceholderText = "Optionnel (ID personnalisé)" };
         _txtNarrationRefId.TextChanged += (_, _) =>
         {
             if (_suppressNarrationComboSync) return;
@@ -426,6 +504,15 @@ public sealed class MainForm : Form
             Margin = new Padding(12, 5, 4, 0)
         };
         voiceBar.Controls.Add(_chkNarrationSplitLong);
+
+        _lblNarrationCharCount = new Label
+        {
+            Text = "0 caractère",
+            AutoSize = true,
+            ForeColor = Color.DimGray,
+            Margin = new Padding(12, 6, 4, 0)
+        };
+        voiceBar.Controls.Add(_lblNarrationCharCount);
         layout.Controls.Add(voiceBar, 0, 0);
 
         var emotionGroup = new GroupBox
@@ -455,9 +542,13 @@ public sealed class MainForm : Form
             Font = new Font("Segoe UI", 10.5F),
             PlaceholderText = "Saisissez votre texte ici. Exemple : [excited] Bonjour à tous ! [chuckle] Bienvenue dans ce tutoriel."
         };
+        _txtNarrationText.TextChanged += (_, _) =>
+        {
+            var len = _txtNarrationText.Text.Length;
+            _lblNarrationCharCount.Text = $"{len} caractère{(len > 1 ? "s" : "")}";
+        };
         layout.Controls.Add(_txtNarrationText, 0, 2);
 
-        // Options Post-Traitement (Normalisation + Musique de fond)
         var fxBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 6, 0, 2) };
         _chkNarrationNormalize = new CheckBox { Text = "Normaliser (-1 dB)", AutoSize = true, Checked = true, Margin = new Padding(3, 5, 10, 0) };
         var btnPickNarBgm = new Button { Text = "🎵 Musique de fond (BGM)...", AutoSize = true };
@@ -473,24 +564,27 @@ public sealed class MainForm : Form
             _lblNarrationBgm.Text = "Aucune BGM";
         };
         _lblNarrationBgm = CreateMiddleLabel("Aucune BGM");
-        fxBar.Controls.AddRange(new Control[] { _chkNarrationNormalize, btnPickNarBgm, btnClearNarBgm, _lblNarrationBgm, CreateMiddleLabel("   Vol BGM (%) :") });
         _numNarrationBgmVol = new NumericUpDown { Minimum = 0, Maximum = 80, Value = 18, Width = 55 };
-        fxBar.Controls.Add(_numNarrationBgmVol);
+        fxBar.Controls.AddRange(new Control[]
+        {
+            _chkNarrationNormalize, btnPickNarBgm, btnClearNarBgm, _lblNarrationBgm,
+            CreateMiddleLabel("   Vol BGM (%) :"), _numNarrationBgmVol
+        });
         layout.Controls.Add(fxBar, 0, 3);
 
         var actionBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 6, 0, 4) };
         actionBar.Controls.Add(CreateMiddleLabel("Format :"));
 
-        _cmbNarrationFormat = new ComboBox { Width = 80, DropDownStyle = ComboBoxStyle.DropDownList };
+        _cmbNarrationFormat = new ComboBox { Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
         _cmbNarrationFormat.Items.AddRange(new object[] { "wav", "mp3" });
         _cmbNarrationFormat.SelectedIndex = 0;
         actionBar.Controls.Add(_cmbNarrationFormat);
 
         _btnNarrationGenerate = new Button
         {
-            Text = "Générer l'audio",
+            Text = "✨ Générer l'audio",
             AutoSize = true,
-            BackColor = Color.FromArgb(0, 102, 204),
+            BackColor = Color.FromArgb(79, 70, 229),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Padding = new Padding(10, 3, 10, 3),
@@ -503,8 +597,7 @@ public sealed class MainForm : Form
         _btnNarrationCancel.Click += (_, _) => _activeCts?.Cancel();
         actionBar.Controls.Add(_btnNarrationCancel);
 
-        actionBar.Controls.Add(CreateMiddleLabel("   |   Lecteur :"));
-
+        actionBar.Controls.Add(CreateMiddleLabel("   |   "));
         _btnNarrationPlay = new Button { Text = "▶ Lecture", AutoSize = true, Enabled = false };
         _btnNarrationPlay.Click += (_, _) => PlayBuffer("narration", _narrationAudioBytes, _narrationAudioFormat);
 
@@ -514,16 +607,53 @@ public sealed class MainForm : Form
         _btnNarrationStop = new Button { Text = "■ Stop", AutoSize = true, Enabled = false };
         _btnNarrationStop.Click += (_, _) => StopAudio();
 
-        _btnNarrationExport = new Button { Text = "💾 Exporter...", AutoSize = true, Enabled = false, Margin = new Padding(12, 3, 3, 3) };
+        _btnNarrationToLab = new Button { Text = "🎛️ Lab Audio", AutoSize = true, Enabled = false, Margin = new Padding(8, 3, 3, 3) };
+        _btnNarrationToLab.Click += (_, _) => SendBytesToLab(_narrationAudioBytes, _narrationAudioFormat, "Narration générée", true);
+
+        _btnNarrationExport = new Button { Text = "💾 Exporter...", AutoSize = true, Enabled = false, Margin = new Padding(6, 3, 3, 3) };
         _btnNarrationExport.Click += (_, _) => ExportAudio(_narrationAudioBytes, _narrationAudioFormat, "narration");
 
-        actionBar.Controls.AddRange(new Control[] { _btnNarrationPlay, _btnNarrationPause, _btnNarrationStop, _btnNarrationExport });
+        actionBar.Controls.AddRange(new Control[] { _btnNarrationPlay, _btnNarrationPause, _btnNarrationStop, _btnNarrationToLab, _btnNarrationExport });
         layout.Controls.Add(actionBar, 0, 4);
 
         _lblNarrationStatus = new Label { Dock = DockStyle.Top, AutoSize = true, ForeColor = Color.DimGray, Text = "Prêt." };
         layout.Controls.Add(_lblNarrationStatus, 0, 5);
+        split.Panel1.Controls.Add(layout);
 
-        return layout;
+        // Bas : Historique de session
+        var histGroup = new GroupBox { Text = "Historique des prises (session)", Dock = DockStyle.Fill, Padding = new Padding(8) };
+        var histLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        histLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        histLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        _lstHistory = new ListBox { Dock = DockStyle.Fill, DataSource = _sessionHistory };
+        histLayout.Controls.Add(_lstHistory, 0, 0);
+
+        var histBtns = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Padding = new Padding(6, 0, 0, 0) };
+        var btnHistPlay = new Button { Text = "▶ Rejouer", Width = 125 };
+        btnHistPlay.Click += (_, _) =>
+        {
+            if (_lstHistory.SelectedItem is SessionTake take) PlayBuffer("history", take.AudioBytes, take.Format);
+        };
+        var btnHistLab = new Button { Text = "🎛️ Envoyer au Lab", Width = 125 };
+        btnHistLab.Click += (_, _) =>
+        {
+            if (_lstHistory.SelectedItem is SessionTake take) SendBytesToLab(take.AudioBytes, take.Format, take.Label, true);
+        };
+        var btnHistExport = new Button { Text = "💾 Exporter...", Width = 125 };
+        btnHistExport.Click += (_, _) =>
+        {
+            if (_lstHistory.SelectedItem is SessionTake take) ExportAudio(take.AudioBytes, take.Format, "prise");
+        };
+        var btnHistClear = new Button { Text = "Vider historique", Width = 125 };
+        btnHistClear.Click += (_, _) => _sessionHistory.Clear();
+
+        histBtns.Controls.AddRange(new Control[] { btnHistPlay, btnHistLab, btnHistExport, btnHistClear });
+        histLayout.Controls.Add(histBtns, 1, 0);
+        histGroup.Controls.Add(histLayout);
+        split.Panel2.Controls.Add(histGroup);
+
+        return split;
     }
 
     private Control BuildDialogueTab()
@@ -556,18 +686,22 @@ public sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             Multiline = true,
-            Height = 72,
+            Height = 76,
             ScrollBars = ScrollBars.Vertical,
             PlaceholderText = "Alice: [excited] Salut Bob ! Tu as testé Fish Audio ?\r\nBob: [chuckle] Oui, le modèle gratuit s2.1-pro-free est bluffant !"
         };
         importTable.Controls.Add(_txtRawScript, 0, 0);
 
-        _btnParseScript = new Button { Text = "Convertir en\nlignes", Width = 115, Height = 72, Margin = new Padding(8, 0, 4, 0) };
+        var parsePanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Margin = new Padding(8, 0, 4, 0) };
+        _btnParseScript = new Button { Text = "Convertir en lignes", Width = 135, Height = 36 };
         _btnParseScript.Click += OnParseRawScriptClicked;
-        importTable.Controls.Add(_btnParseScript, 1, 0);
+        var btnSampleScript = new Button { Text = "✨ Charger exemple", Width = 135, Height = 34 };
+        btnSampleScript.Click += OnLoadSampleScriptClicked;
+        parsePanel.Controls.AddRange(new Control[] { _btnParseScript, btnSampleScript });
+        importTable.Controls.Add(parsePanel, 1, 0);
 
         var scriptJsonPanel = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, Margin = new Padding(4, 0, 0, 0) };
-        var btnSaveScript = new Button { Text = "💾 Sauver script", Width = 125, Height = 34 };
+        var btnSaveScript = new Button { Text = "💾 Sauver script", Width = 125, Height = 36 };
         btnSaveScript.Click += OnSaveDialogueScriptClicked;
         var btnLoadScript = new Button { Text = "📂 Charger script", Width = 125, Height = 34 };
         btnLoadScript.Click += OnLoadDialogueScriptClicked;
@@ -638,7 +772,6 @@ public sealed class MainForm : Form
         gridContainer.Controls.Add(_dgvDialogue, 0, 1);
         mainLayout.Controls.Add(gridContainer, 0, 1);
 
-        // Options Normalisation + BGM Discussion
         var fxBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 4, 0, 2) };
         _chkDialogueNormalize = new CheckBox { Text = "Normaliser (-1 dB)", AutoSize = true, Checked = true, Margin = new Padding(3, 5, 10, 0) };
         var btnPickDlgBgm = new Button { Text = "🎵 Musique de fond (BGM)...", AutoSize = true };
@@ -655,22 +788,26 @@ public sealed class MainForm : Form
         };
         _lblDialogueBgm = CreateMiddleLabel("Aucune BGM");
         _numDialogueBgmVol = new NumericUpDown { Minimum = 0, Maximum = 80, Value = 18, Width = 55 };
-        fxBar.Controls.AddRange(new Control[] { _chkDialogueNormalize, btnPickDlgBgm, btnClearDlgBgm, _lblDialogueBgm, CreateMiddleLabel("   Vol BGM (%) :"), _numDialogueBgmVol });
+        fxBar.Controls.AddRange(new Control[]
+        {
+            _chkDialogueNormalize, btnPickDlgBgm, btnClearDlgBgm, _lblDialogueBgm,
+            CreateMiddleLabel("   Vol BGM (%) :"), _numDialogueBgmVol
+        });
         mainLayout.Controls.Add(fxBar, 0, 2);
 
         var bottomBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 4, 0, 2) };
         bottomBar.Controls.Add(CreateMiddleLabel("Format final :"));
 
-        _cmbDialogueFormat = new ComboBox { Width = 80, DropDownStyle = ComboBoxStyle.DropDownList };
+        _cmbDialogueFormat = new ComboBox { Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
         _cmbDialogueFormat.Items.AddRange(new object[] { "wav", "mp3" });
         _cmbDialogueFormat.SelectedIndex = 0;
         bottomBar.Controls.Add(_cmbDialogueFormat);
 
         _btnDialogueGenerate = new Button
         {
-            Text = "Générer la discussion",
+            Text = "🎙️ Générer la discussion",
             AutoSize = true,
-            BackColor = Color.FromArgb(0, 102, 204),
+            BackColor = Color.FromArgb(79, 70, 229),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat,
             Padding = new Padding(10, 3, 10, 3),
@@ -683,7 +820,7 @@ public sealed class MainForm : Form
         _btnDialogueCancel.Click += (_, _) => _activeCts?.Cancel();
         bottomBar.Controls.Add(_btnDialogueCancel);
 
-        bottomBar.Controls.Add(CreateMiddleLabel("   |   Lecteur :"));
+        bottomBar.Controls.Add(CreateMiddleLabel("   |   "));
 
         _btnDialoguePlay = new Button { Text = "▶ Lecture", AutoSize = true, Enabled = false };
         _btnDialoguePlay.Click += (_, _) => PlayBuffer("dialogue", _dialogueAudioBytes, _dialogueAudioFormat);
@@ -694,10 +831,13 @@ public sealed class MainForm : Form
         _btnDialogueStop = new Button { Text = "■ Stop", AutoSize = true, Enabled = false };
         _btnDialogueStop.Click += (_, _) => StopAudio();
 
-        _btnDialogueExport = new Button { Text = "💾 Enregistrer sous...", AutoSize = true, Enabled = false, Margin = new Padding(12, 3, 3, 3) };
+        _btnDialogueToLab = new Button { Text = "🎛️ Lab Audio", AutoSize = true, Enabled = false, Margin = new Padding(8, 3, 3, 3) };
+        _btnDialogueToLab.Click += (_, _) => SendBytesToLab(_dialogueAudioBytes, _dialogueAudioFormat, "Discussion multi-voix", true);
+
+        _btnDialogueExport = new Button { Text = "💾 Exporter...", AutoSize = true, Enabled = false, Margin = new Padding(6, 3, 3, 3) };
         _btnDialogueExport.Click += (_, _) => ExportAudio(_dialogueAudioBytes, _dialogueAudioFormat, "discussion");
 
-        bottomBar.Controls.AddRange(new Control[] { _btnDialoguePlay, _btnDialoguePause, _btnDialogueStop, _btnDialogueExport });
+        bottomBar.Controls.AddRange(new Control[] { _btnDialoguePlay, _btnDialoguePause, _btnDialogueStop, _btnDialogueToLab, _btnDialogueExport });
         mainLayout.Controls.Add(bottomBar, 0, 3);
 
         var progressLayout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1, AutoSize = true };
@@ -722,37 +862,114 @@ public sealed class MainForm : Form
 
     private Control BuildVideoDubbingTab()
     {
-        var layout = new TableLayoutPanel
+        var split = new SplitContainer
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 5
+            Orientation = Orientation.Vertical,
+            SplitterDistance = 540
         };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        // 1. Sélection vidéo & mixage
-        var videoBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 2, 0, 4) };
+        // Gauche : Aperçu vidéo + contrôles + volumes
+        var leftLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        leftLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        leftLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        leftLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        leftLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var topVideoBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
         var btnPickVideo = new Button
         {
-            Text = "🎬 Choisir une vidéo (.mp4, .mov, .mkv, .webm)...",
+            Text = "🎬 Choisir une vidéo...",
             AutoSize = true,
-            BackColor = Color.FromArgb(0, 102, 204),
+            BackColor = Color.FromArgb(79, 70, 229),
             ForeColor = Color.White,
             FlatStyle = FlatStyle.Flat
         };
         btnPickVideo.Click += OnPickDubVideoClicked;
+        _lblDubVideoPath = CreateMiddleLabel("Aucune vidéo chargée.");
+        topVideoBar.Controls.AddRange(new Control[] { btnPickVideo, _lblDubVideoPath });
+        leftLayout.Controls.Add(topVideoBar, 0, 0);
 
-        _lblDubVideoPath = CreateMiddleLabel("Aucune vidéo sélectionnée (piste audio calculée sur les timecodes).");
-        videoBar.Controls.AddRange(new Control[] { btnPickVideo, _lblDubVideoPath });
-        layout.Controls.Add(videoBar, 0, 0);
+        _videoPreview = new VideoPreviewControl { Dock = DockStyle.Fill };
+        _videoPreview.MediaEnded += (_, _) =>
+        {
+            if (IsDisposed) return;
+            BeginInvoke(() =>
+            {
+                _videoPreview.IsMuted = false;
+                _videoTimer.Stop();
+            });
+        };
+        leftLayout.Controls.Add(_videoPreview, 0, 1);
 
-        // 2. Barre de contrôle répliques + mix volumes
-        var cueToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 2, 0, 4) };
-        var btnAddCue = new Button { Text = "+ Ajouter réplique horodatée", AutoSize = true };
+        var vidCtrlBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 6, 0, 2) };
+        var btnVidPlay = new Button { Text = "▶ Lire vidéo", AutoSize = true };
+        btnVidPlay.Click += (_, _) =>
+        {
+            if (!_videoPreview.HasMedia) return;
+            _videoPreview.IsMuted = false;
+            _videoPreview.Play();
+            _videoTimer.Start();
+        };
+        var btnVidPause = new Button { Text = "⏸ Pause", AutoSize = true };
+        btnVidPause.Click += (_, _) => _videoPreview.Pause();
+        var btnVidStop = new Button { Text = "■ Stop", AutoSize = true };
+        btnVidStop.Click += (_, _) =>
+        {
+            StopAudio();
+            _videoPreview.Stop();
+            _videoPreview.IsMuted = false;
+            _videoTimer.Stop();
+            _lblVideoTime.Text = "0.00 s";
+        };
+        _lblVideoTime = CreateMiddleLabel("0.00 s");
+        _btnCaptureTimecode = new Button
+        {
+            Text = "⏱️ Capturer timecode",
+            AutoSize = true,
+            Enabled = false,
+            BackColor = Color.FromArgb(234, 88, 12),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+        _btnCaptureTimecode.Click += (_, _) =>
+        {
+            _dubCueRows.Add(new DubCueRowViewModel
+            {
+                StartSeconds = Math.Round(_videoPreview.PositionSeconds, 2),
+                VoiceId = _voices.FirstOrDefault()?.Id ?? string.Empty,
+                Text = string.Empty
+            });
+        };
+        _btnPreviewDubSync = new Button { Text = "▶ Sync Vidéo + Doublage", AutoSize = true, Enabled = false };
+        _btnPreviewDubSync.Click += (_, _) => PreviewVideoWithDubbing();
+
+        vidCtrlBar.Controls.AddRange(new Control[]
+        {
+            btnVidPlay, btnVidPause, btnVidStop, _lblVideoTime, _btnCaptureTimecode, _btnPreviewDubSync
+        });
+        leftLayout.Controls.Add(vidCtrlBar, 0, 2);
+
+        var volBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 4, 0, 2) };
+        _numDubOrigVol = new NumericUpDown { Minimum = 0, Maximum = 100, Value = 0, Width = 55 };
+        _numDubVoiceVol = new NumericUpDown { Minimum = 10, Maximum = 150, Value = 100, Width = 58 };
+        volBar.Controls.AddRange(new Control[]
+        {
+            CreateMiddleLabel("Audio original vidéo (%) :"), _numDubOrigVol,
+            CreateMiddleLabel("   Volume doublage (%) :"), _numDubVoiceVol
+        });
+        leftLayout.Controls.Add(volBar, 0, 3);
+        split.Panel1.Controls.Add(leftLayout);
+
+        // Droite : Timeline + génération + exports
+        var rightLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(8, 0, 0, 0) };
+        rightLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        rightLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        rightLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        rightLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var cueToolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        var btnAddCue = new Button { Text = "+ Réplique", AutoSize = true };
         btnAddCue.Click += (_, _) =>
         {
             var nextStart = _dubCueRows.Count == 0 ? 0.0 : _dubCueRows[^1].StartSeconds + 3.0;
@@ -763,7 +980,6 @@ public sealed class MainForm : Form
                 Text = string.Empty
             });
         };
-
         var btnRemoveCue = new Button { Text = "- Supprimer", AutoSize = true };
         btnRemoveCue.Click += (_, _) =>
         {
@@ -771,22 +987,11 @@ public sealed class MainForm : Form
             var idx = _dgvDubCues.CurrentRow.Index;
             if (idx >= 0 && idx < _dubCueRows.Count) _dubCueRows.RemoveAt(idx);
         };
-
         var btnClearCues = new Button { Text = "Tout effacer", AutoSize = true };
         btnClearCues.Click += (_, _) => _dubCueRows.Clear();
+        cueToolbar.Controls.AddRange(new Control[] { btnAddCue, btnRemoveCue, btnClearCues });
+        rightLayout.Controls.Add(cueToolbar, 0, 0);
 
-        _numDubOrigVol = new NumericUpDown { Minimum = 0, Maximum = 100, Value = 0, Width = 55 };
-        _numDubVoiceVol = new NumericUpDown { Minimum = 10, Maximum = 150, Value = 100, Width = 58 };
-
-        cueToolbar.Controls.AddRange(new Control[]
-        {
-            btnAddCue, btnRemoveCue, btnClearCues,
-            CreateMiddleLabel("   Audio original vidéo (%) :"), _numDubOrigVol,
-            CreateMiddleLabel("   Volume doublage (%) :"), _numDubVoiceVol
-        });
-        layout.Controls.Add(cueToolbar, 0, 1);
-
-        // 3. Grille des répliques horodatées
         _dgvDubCues = new DataGridView
         {
             Dock = DockStyle.Fill,
@@ -799,106 +1004,349 @@ public sealed class MainForm : Form
         };
         _dgvDubCues.DataError += (_, e) => { e.ThrowException = false; };
 
-        var colStart = new DataGridViewTextBoxColumn
-        {
-            HeaderText = "Début (s)",
-            DataPropertyName = nameof(DubCueRowViewModel.StartSeconds),
-            FillWeight = 12
-        };
+        var colStart = new DataGridViewTextBoxColumn { HeaderText = "Début (s)", DataPropertyName = nameof(DubCueRowViewModel.StartSeconds), FillWeight = 16 };
         _colDubSpeaker = new DataGridViewComboBoxColumn
         {
-            HeaderText = "Interlocuteur (Voix)",
+            HeaderText = "Voix",
             DataPropertyName = nameof(DubCueRowViewModel.VoiceId),
             DisplayMember = nameof(VoiceProfile.Name),
             ValueMember = nameof(VoiceProfile.Id),
-            FillWeight = 24,
+            FillWeight = 26,
             FlatStyle = FlatStyle.Flat
         };
-        var colDubText = new DataGridViewTextBoxColumn
-        {
-            HeaderText = "Texte doublé (avec balises [émotion])",
-            DataPropertyName = nameof(DubCueRowViewModel.Text),
-            FillWeight = 64
-        };
+        var colDubText = new DataGridViewTextBoxColumn { HeaderText = "Texte doublé", DataPropertyName = nameof(DubCueRowViewModel.Text), FillWeight = 58 };
         _dgvDubCues.Columns.AddRange(colStart, _colDubSpeaker, colDubText);
-        layout.Controls.Add(_dgvDubCues, 0, 2);
+        rightLayout.Controls.Add(_dgvDubCues, 0, 1);
 
-        // 4. Barre génération & export audio / vidéo
         var dubActionBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 6, 0, 2) };
-        dubActionBar.Controls.Add(CreateMiddleLabel("Format audio :"));
-
-        _cmbDubFormat = new ComboBox { Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
+        _cmbDubFormat = new ComboBox { Width = 72, DropDownStyle = ComboBoxStyle.DropDownList };
         _cmbDubFormat.Items.AddRange(new object[] { "wav", "mp3" });
         _cmbDubFormat.SelectedIndex = 0;
-        dubActionBar.Controls.Add(_cmbDubFormat);
 
         _btnDubGenerate = new Button
         {
-            Text = "Générer le doublage",
+            Text = "Générer doublage",
             AutoSize = true,
-            BackColor = Color.FromArgb(0, 102, 204),
+            BackColor = Color.FromArgb(79, 70, 229),
             ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Padding = new Padding(10, 3, 10, 3),
-            Margin = new Padding(8, 3, 4, 3)
+            FlatStyle = FlatStyle.Flat
         };
         _btnDubGenerate.Click += OnDubGenerateClicked;
-        dubActionBar.Controls.Add(_btnDubGenerate);
 
         _btnDubCancel = new Button { Text = "Annuler", AutoSize = true, Enabled = false };
         _btnDubCancel.Click += (_, _) => _activeCts?.Cancel();
-        dubActionBar.Controls.Add(_btnDubCancel);
 
-        dubActionBar.Controls.Add(CreateMiddleLabel("   |   "));
-        _btnDubPlay = new Button { Text = "▶ Lecture", AutoSize = true, Enabled = false };
+        _btnDubPlay = new Button { Text = "▶", AutoSize = true, Enabled = false };
         _btnDubPlay.Click += (_, _) => PlayBuffer("dubbing", _dubAudioBytes, _dubAudioFormat);
 
-        _btnDubPause = new Button { Text = "⏸ Pause", AutoSize = true, Enabled = false };
+        _btnDubPause = new Button { Text = "⏸", AutoSize = true, Enabled = false };
         _btnDubPause.Click += (_, _) => TogglePause("dubbing");
 
-        _btnDubStop = new Button { Text = "■ Stop", AutoSize = true, Enabled = false };
+        _btnDubStop = new Button { Text = "■", AutoSize = true, Enabled = false };
         _btnDubStop.Click += (_, _) => StopAudio();
 
-        _btnDubExportAudio = new Button { Text = "💾 Exporter Audio...", AutoSize = true, Enabled = false, Margin = new Padding(8, 3, 3, 3) };
+        _btnDubToLab = new Button { Text = "🎛️ Lab", AutoSize = true, Enabled = false };
+        _btnDubToLab.Click += (_, _) => SendBytesToLab(_dubAudioBytes, _dubAudioFormat, "Doublage vidéo", true);
+
+        _btnDubExportAudio = new Button { Text = "💾 Audio", AutoSize = true, Enabled = false };
         _btnDubExportAudio.Click += (_, _) => ExportAudio(_dubAudioBytes, _dubAudioFormat, "doublage");
 
         _btnDubExportVideo = new Button
         {
-            Text = "🎬 Exporter Vidéo MP4 (FFmpeg)",
+            Text = "🎬 MP4 (FFmpeg)",
             AutoSize = true,
             Enabled = false,
-            BackColor = Color.FromArgb(16, 124, 16),
+            BackColor = Color.FromArgb(5, 150, 105),
             ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Margin = new Padding(6, 3, 3, 3)
+            FlatStyle = FlatStyle.Flat
         };
         _btnDubExportVideo.Click += OnExportDubbedVideoClicked;
 
         dubActionBar.Controls.AddRange(new Control[]
         {
-            _btnDubPlay, _btnDubPause, _btnDubStop, _btnDubExportAudio, _btnDubExportVideo
+            _cmbDubFormat, _btnDubGenerate, _btnDubCancel,
+            _btnDubPlay, _btnDubPause, _btnDubStop, _btnDubToLab, _btnDubExportAudio, _btnDubExportVideo
         });
-        layout.Controls.Add(dubActionBar, 0, 3);
+        rightLayout.Controls.Add(dubActionBar, 0, 2);
 
-        var dubProgLayout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 2, RowCount = 1, AutoSize = true };
-        dubProgLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 280));
-        dubProgLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        _pbDub = new ProgressBar { Dock = DockStyle.Fill, Height = 20, Minimum = 0, Maximum = 100 };
+        var dubProgLayout = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 1, RowCount = 2, AutoSize = true };
+        _pbDub = new ProgressBar { Dock = DockStyle.Top, Height = 16, Minimum = 0, Maximum = 100 };
         _lblDubStatus = new Label
         {
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(8, 0, 0, 0),
+            Dock = DockStyle.Top,
+            AutoSize = true,
             ForeColor = Color.DimGray,
-            Text = "Choisissez une vidéo et ajoutez des répliques horodatées (0% audio original = remplacement complet des voix)."
+            Padding = new Padding(0, 4, 0, 0),
+            Text = "Chargez une vidéo, capturez vos timecodes et lancez la génération."
         };
         dubProgLayout.Controls.Add(_pbDub, 0, 0);
-        dubProgLayout.Controls.Add(_lblDubStatus, 1, 0);
-        layout.Controls.Add(dubProgLayout, 0, 4);
+        dubProgLayout.Controls.Add(_lblDubStatus, 0, 1);
+        rightLayout.Controls.Add(dubProgLayout, 0, 3);
+
+        split.Panel2.Controls.Add(rightLayout);
+        return split;
+    }
+
+    private Control BuildAudioLabTab()
+    {
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 6
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 145));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        // 1. Source audio
+        var sourceBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        var btnImportLab = new Button
+        {
+            Text = "📂 Importer un fichier audio...",
+            AutoSize = true,
+            BackColor = Color.FromArgb(79, 70, 229),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat
+        };
+        btnImportLab.Click += OnLabImportFileClicked;
+
+        var btnFromNarration = new Button { Text = "Charger Narration", AutoSize = true };
+        btnFromNarration.Click += (_, _) => SendBytesToLab(_narrationAudioBytes, _narrationAudioFormat, "Narration générée", false);
+
+        var btnFromDialogue = new Button { Text = "Charger Discussion", AutoSize = true };
+        btnFromDialogue.Click += (_, _) => SendBytesToLab(_dialogueAudioBytes, _dialogueAudioFormat, "Discussion multi-voix", false);
+
+        var btnFromDub = new Button { Text = "Charger Doublage", AutoSize = true };
+        btnFromDub.Click += (_, _) => SendBytesToLab(_dubAudioBytes, _dubAudioFormat, "Doublage vidéo", false);
+
+        _lblLabSource = CreateMiddleLabel("Aucune piste chargée.");
+        sourceBar.Controls.AddRange(new Control[] { btnImportLab, btnFromNarration, btnFromDialogue, btnFromDub, _lblLabSource });
+        layout.Controls.Add(sourceBar, 0, 0);
+
+        // 2. Waveform
+        _waveformPanel = new WaveformPanel { Dock = DockStyle.Fill, Margin = new Padding(0, 4, 0, 4) };
+        layout.Controls.Add(_waveformPanel, 0, 1);
+
+        // 3. Préréglages DSP
+        var presetBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 4, 0, 4) };
+        presetBar.Controls.Add(CreateMiddleLabel("✨ Préréglages DSP :"));
+        foreach (var (key, label) in new[]
+        {
+            ("flat", "Neutre"),
+            ("podcast", "Podcast Clair"),
+            ("warm", "Voix Chaude"),
+            ("radio", "Radio / Talkie"),
+            ("cinema", "Cinéma / Hall")
+        })
+        {
+            var btn = new Button { Text = label, AutoSize = true };
+            var captured = key;
+            btn.Click += (_, _) => ApplyLabPreset(captured);
+            presetBar.Controls.Add(btn);
+        }
+        layout.Controls.Add(presetBar, 0, 2);
+
+        // 4. Contrôles DSP (EQ / Vitesse / Réverb / BGM)
+        var dspColumns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        dspColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        dspColumns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+
+        var grpEq = new GroupBox { Text = "Vitesse & Égaliseur 3 bandes", Dock = DockStyle.Fill, Padding = new Padding(10) };
+        var eqTable = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 4 };
+        eqTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        eqTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        eqTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 65));
+
+        (_trkLabSpeed, _lblLabSpeedVal) = AddTrackRow(eqTable, 0, "Vitesse / Tempo", 60, 160, 100, v => $"{v / 100.0:F2}x");
+        (_trkLabBass, _lblLabBassVal) = AddTrackRow(eqTable, 1, "Graves (120 Hz)", -12, 12, 0, v => $"{v} dB");
+        (_trkLabMid, _lblLabMidVal) = AddTrackRow(eqTable, 2, "Médiums (1.2 kHz)", -12, 12, 0, v => $"{v} dB");
+        (_trkLabTreble, _lblLabTrebleVal) = AddTrackRow(eqTable, 3, "Aigus (6 kHz)", -12, 12, 0, v => $"{v} dB");
+        grpEq.Controls.Add(eqTable);
+        dspColumns.Controls.Add(grpEq, 0, 0);
+
+        var grpSpace = new GroupBox { Text = "Espace, Dynamique & Musique de fond (BGM)", Dock = DockStyle.Fill, Padding = new Padding(10) };
+        var spaceLayout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4 };
+        spaceLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        spaceLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        spaceLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        spaceLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        var revTable = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 3, RowCount = 1, AutoSize = true };
+        revTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        revTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        revTable.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 65));
+        (_trkLabReverb, _lblLabReverbVal) = AddTrackRow(revTable, 0, "Réverbération", 0, 60, 0, v => $"{v}%");
+        spaceLayout.Controls.Add(revTable, 0, 0);
+
+        var chkFlow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 4, 0, 4) };
+        _chkLabCompressor = new CheckBox { Text = "Compresseur broadcast", AutoSize = true, Checked = true };
+        _chkLabNormalize = new CheckBox { Text = "Normaliser (-1 dB)", AutoSize = true, Checked = true };
+        _chkLabTrimSilence = new CheckBox { Text = "Couper silences début/fin", AutoSize = true };
+        chkFlow.Controls.AddRange(new Control[] { _chkLabCompressor, _chkLabNormalize, _chkLabTrimSilence });
+        spaceLayout.Controls.Add(chkFlow, 0, 1);
+
+        var bgmFlow = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 6, 0, 2) };
+        var btnPickLabBgm = new Button { Text = "🎵 Choisir BGM...", AutoSize = true };
+        btnPickLabBgm.Click += (_, _) => PickBgmFile(path =>
+        {
+            _labBgmPath = path;
+            _lblLabBgm.Text = path is null ? "Aucune BGM" : Path.GetFileName(path);
+        });
+        var btnClearLabBgm = new Button { Text = "×", AutoSize = true };
+        btnClearLabBgm.Click += (_, _) =>
+        {
+            _labBgmPath = null;
+            _lblLabBgm.Text = "Aucune BGM";
+        };
+        _lblLabBgm = CreateMiddleLabel("Aucune BGM");
+        _numLabBgmVol = new NumericUpDown { Minimum = 0, Maximum = 80, Value = 18, Width = 55 };
+        bgmFlow.Controls.AddRange(new Control[] { btnPickLabBgm, btnClearLabBgm, _lblLabBgm, CreateMiddleLabel("   Vol (%) :"), _numLabBgmVol });
+        spaceLayout.Controls.Add(bgmFlow, 0, 2);
+
+        grpSpace.Controls.Add(spaceLayout);
+        dspColumns.Controls.Add(grpSpace, 1, 0);
+        layout.Controls.Add(dspColumns, 0, 3);
+
+        // 5. Actions Mastering & Lecteur
+        var labBar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 6, 0, 2) };
+        labBar.Controls.Add(CreateMiddleLabel("Format :"));
+        _cmbLabFormat = new ComboBox { Width = 78, DropDownStyle = ComboBoxStyle.DropDownList };
+        _cmbLabFormat.Items.AddRange(new object[] { "wav", "mp3" });
+        _cmbLabFormat.SelectedIndex = 0;
+        labBar.Controls.Add(_cmbLabFormat);
+
+        _btnLabApply = new Button
+        {
+            Text = "🎛️ Appliquer le mastering",
+            AutoSize = true,
+            Enabled = false,
+            BackColor = Color.FromArgb(79, 70, 229),
+            ForeColor = Color.White,
+            FlatStyle = FlatStyle.Flat,
+            Padding = new Padding(10, 3, 10, 3)
+        };
+        _btnLabApply.Click += OnApplyLabMasteringClicked;
+
+        var btnResetLab = new Button { Text = "Réinitialiser", AutoSize = true };
+        btnResetLab.Click += (_, _) => ApplyLabPreset("flat");
+
+        _btnLabPlay = new Button { Text = "▶ Lecture", AutoSize = true, Enabled = false };
+        _btnLabPlay.Click += (_, _) => PlayBuffer("lab", _labMasterBytes, _labMasterFormat);
+
+        _btnLabPause = new Button { Text = "⏸ Pause", AutoSize = true, Enabled = false };
+        _btnLabPause.Click += (_, _) => TogglePause("lab");
+
+        _btnLabStop = new Button { Text = "■ Stop", AutoSize = true, Enabled = false };
+        _btnLabStop.Click += (_, _) => StopAudio();
+
+        _btnLabExport = new Button { Text = "💾 Exporter Master...", AutoSize = true, Enabled = false };
+        _btnLabExport.Click += (_, _) => ExportAudio(_labMasterBytes, _labMasterFormat, "master");
+
+        labBar.Controls.AddRange(new Control[]
+        {
+            _btnLabApply, btnResetLab, _btnLabPlay, _btnLabPause, _btnLabStop, _btnLabExport
+        });
+        layout.Controls.Add(labBar, 0, 4);
+
+        _lblLabStatus = new Label
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            ForeColor = Color.DimGray,
+            Text = "Importez un fichier audio ou chargez une piste générée."
+        };
+        layout.Controls.Add(_lblLabStatus, 0, 5);
 
         return layout;
     }
+
+    private (TrackBar Track, Label ValueLabel) AddTrackRow(
+        TableLayoutPanel table,
+        int row,
+        string caption,
+        int min,
+        int max,
+        int initial,
+        Func<int, string> format)
+    {
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var lblName = CreateMiddleLabel(caption);
+        var trk = new TrackBar { Dock = DockStyle.Fill, Minimum = min, Maximum = max, Value = initial, TickStyle = TickStyle.None, AutoSize = false, Height = 28 };
+        var lblVal = CreateMiddleLabel(format(initial));
+        trk.ValueChanged += (_, _) => lblVal.Text = format(trk.Value);
+
+        table.Controls.Add(lblName, 0, row);
+        table.Controls.Add(trk, 1, row);
+        table.Controls.Add(lblVal, 2, row);
+        return (trk, lblVal);
+    }
+
+    // --- Thème Clair / Sombre ---
+
+    private void ApplyTheme(bool darkMode)
+    {
+        _darkMode = darkMode;
+        _btnThemeToggle.Text = darkMode ? "☀️ Clair" : "🌙 Sombre";
+
+        var bg = darkMode ? Color.FromArgb(14, 19, 32) : Color.FromArgb(246, 245, 240);
+        var surface = darkMode ? Color.FromArgb(22, 29, 47) : Color.White;
+        var inputBg = darkMode ? Color.FromArgb(16, 23, 38) : Color.FromArgb(252, 252, 250);
+        var fg = darkMode ? Color.FromArgb(241, 245, 249) : Color.FromArgb(28, 25, 23);
+
+        BackColor = bg;
+        ForeColor = fg;
+        ApplyThemeRecursive(this, bg, surface, inputBg, fg);
+        _waveformPanel?.SetTheme(darkMode);
+        UpdateModelBadge();
+    }
+
+    private static void ApplyThemeRecursive(Control parent, Color bg, Color surface, Color inputBg, Color fg)
+    {
+        foreach (Control c in parent.Controls)
+        {
+            if (c is VideoPreviewControl || c is WaveformPanel) continue;
+
+            if (c is TabPage || c is GroupBox)
+            {
+                c.BackColor = surface;
+                c.ForeColor = fg;
+            }
+            else if (c is TextBox || c is ComboBox || c is ListBox || c is NumericUpDown)
+            {
+                c.BackColor = inputBg;
+                c.ForeColor = fg;
+            }
+            else if (c is DataGridView dgv)
+            {
+                dgv.BackgroundColor = surface;
+                dgv.DefaultCellStyle.BackColor = inputBg;
+                dgv.DefaultCellStyle.ForeColor = fg;
+                dgv.ColumnHeadersDefaultCellStyle.BackColor = bg;
+                dgv.ColumnHeadersDefaultCellStyle.ForeColor = fg;
+                dgv.EnableHeadersVisualStyles = false;
+            }
+            else if (c is Button btn && btn.FlatStyle != FlatStyle.Flat)
+            {
+                btn.BackColor = surface;
+                btn.ForeColor = fg;
+            }
+            else if (c is Label || c is CheckBox)
+            {
+                c.ForeColor = fg;
+            }
+
+            if (c.HasChildren)
+            {
+                ApplyThemeRecursive(c, bg, surface, inputBg, fg);
+            }
+        }
+    }
+
+    // --- Persistance & Config ---
 
     private void LoadPersistedState()
     {
@@ -913,10 +1361,11 @@ public sealed class MainForm : Form
 
     private void UpdateModelBadge()
     {
+        if (_lblModelStatus is null) return;
         var model = GetActiveModel();
         var isFree = string.Equals(model, AppConfig.DefaultFreeModel, StringComparison.OrdinalIgnoreCase);
         _lblModelStatus.Text = isFree ? $"Actif : {model} (Gratuit 0$)" : $"Actif : {model}";
-        _lblModelStatus.ForeColor = isFree ? Color.FromArgb(16, 124, 16) : Color.DarkOrange;
+        _lblModelStatus.ForeColor = isFree ? Color.FromArgb(16, 185, 129) : Color.DarkOrange;
     }
 
     private string GetActiveModel() =>
@@ -928,8 +1377,48 @@ public sealed class MainForm : Form
         _config.Model = GetActiveModel();
         _storage.SaveConfig(_config);
         UpdateModelBadge();
-
         MessageBox.Show(this, "Configuration sauvegardée dans config.json.", "Paramètres", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void OnImportVoicesJsonClicked(object? sender, EventArgs e)
+    {
+        using var dialog = new OpenFileDialog { Filter = "Fichier voix JSON (*.json)|*.json" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            var imported = JsonSerializer.Deserialize<List<VoiceProfile>>(
+                File.ReadAllText(dialog.FileName),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? new();
+
+            _voices = imported.Where(v => !string.IsNullOrWhiteSpace(v.Name) && !string.IsNullOrWhiteSpace(v.ReferenceId)).ToList();
+            foreach (var v in _voices)
+            {
+                if (string.IsNullOrWhiteSpace(v.Id)) v.Id = Guid.NewGuid().ToString("N");
+            }
+            _storage.SaveVoices(_voices);
+            RefreshVoiceBindings();
+            _lblVoiceStatus.Text = $"{_voices.Count} voix importée(s) depuis {Path.GetFileName(dialog.FileName)}.";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Import impossible : {ex.Message}", "Erreur", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void OnExportVoicesJsonClicked(object? sender, EventArgs e)
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Filter = "Fichier voix JSON (*.json)|*.json",
+            DefaultExt = "json",
+            FileName = "voices.json"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        var json = JsonSerializer.Serialize(_voices, new JsonSerializerOptions { WriteIndented = true });
+        File.WriteAllText(dialog.FileName, json);
+        _lblVoiceStatus.Text = $"Voix exportées vers {Path.GetFileName(dialog.FileName)}.";
     }
 
     // --- Bibliothèque de voix (Onglet 1) ---
@@ -1159,7 +1648,12 @@ public sealed class MainForm : Form
             _btnNarrationPlay.Enabled = true;
             _btnNarrationPause.Enabled = true;
             _btnNarrationStop.Enabled = true;
+            _btnNarrationToLab.Enabled = true;
             _btnNarrationExport.Enabled = true;
+
+            var snippet = _txtNarrationText.Text.Trim();
+            if (snippet.Length > 48) snippet = snippet[..48] + "...";
+            AddHistoryTake(snippet, rawFormat, rawAudio);
 
             PlayBuffer("narration", rawAudio, rawFormat);
         }
@@ -1178,6 +1672,20 @@ public sealed class MainForm : Form
         }
     }
 
+    private void AddHistoryTake(string label, string format, byte[] bytes)
+    {
+        _sessionHistory.Insert(0, new SessionTake
+        {
+            Label = label,
+            Format = format,
+            AudioBytes = bytes
+        });
+        while (_sessionHistory.Count > 20)
+        {
+            _sessionHistory.RemoveAt(_sessionHistory.Count - 1);
+        }
+    }
+
     // --- Studio Discussion (Onglet 3) ---
 
     private DialogueRowViewModel CreateDefaultDialogueRow() => new()
@@ -1186,6 +1694,15 @@ public sealed class MainForm : Form
         Text = string.Empty,
         SilenceAfterMs = 400
     };
+
+    private void OnLoadSampleScriptClicked(object? sender, EventArgs e)
+    {
+        var a = _voices.ElementAtOrDefault(0)?.Name ?? "Alice";
+        var b = _voices.ElementAtOrDefault(1)?.Name ?? _voices.ElementAtOrDefault(0)?.Name ?? "Bob";
+        _txtRawScript.Text =
+            $"{a}: [excited] Salut {b} ! Tu as entendu les nouvelles voix de Fish Audio ?\r\n" +
+            $"{b}: [chuckle] Oui ! Avec le modèle gratuit s2.1-pro-free, le rendu est super naturel.";
+    }
 
     private void OnSaveDialogueScriptClicked(object? sender, EventArgs e)
     {
@@ -1386,8 +1903,10 @@ public sealed class MainForm : Form
             _btnDialoguePlay.Enabled = true;
             _btnDialoguePause.Enabled = true;
             _btnDialogueStop.Enabled = true;
+            _btnDialogueToLab.Enabled = true;
             _btnDialogueExport.Enabled = true;
 
+            AddHistoryTake($"Discussion ({lines.Count} répliques)", outputFormat, mergedBytes);
             PlayBuffer("dialogue", mergedBytes, outputFormat);
         }
         catch (OperationCanceledException)
@@ -1413,13 +1932,26 @@ public sealed class MainForm : Form
     {
         using var dialog = new OpenFileDialog
         {
-            Filter = "Fichiers vidéo (*.mp4;*.mov;*.mkv;*.webm;*.avi)|*.mp4;*.mov;*.mkv;*.webm;*.avi|Tous les fichiers|*.*"
+            Filter = "Fichiers vidéo (*.mp4;*.mov;*.wmv;*.avi;*.mkv;*.webm)|*.mp4;*.mov;*.wmv;*.avi;*.mkv;*.webm|Tous les fichiers|*.*"
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
         _dubVideoPath = dialog.FileName;
         _lblDubVideoPath.Text = Path.GetFileName(_dubVideoPath);
-        _lblDubStatus.Text = $"Vidéo sélectionnée : {_dubVideoPath}";
+        _videoPreview.LoadVideo(_dubVideoPath);
+        _btnCaptureTimecode.Enabled = true;
+        _lblDubStatus.Text = $"Vidéo chargée : {_dubVideoPath}";
+    }
+
+    private void PreviewVideoWithDubbing()
+    {
+        if (!_videoPreview.HasMedia || _dubAudioBytes is null) return;
+        StopAudio();
+        _videoPreview.IsMuted = true;
+        _videoPreview.Seek(0);
+        _videoPreview.Play();
+        _videoTimer.Start();
+        PlayBuffer("dubbing", _dubAudioBytes, _dubAudioFormat);
     }
 
     private async void OnDubGenerateClicked(object? sender, EventArgs e)
@@ -1494,8 +2026,10 @@ public sealed class MainForm : Form
             _btnDubPlay.Enabled = true;
             _btnDubPause.Enabled = true;
             _btnDubStop.Enabled = true;
+            _btnDubToLab.Enabled = true;
             _btnDubExportAudio.Enabled = true;
             _btnDubExportVideo.Enabled = !string.IsNullOrWhiteSpace(_dubVideoPath);
+            _btnPreviewDubSync.Enabled = _videoPreview.HasMedia;
 
             PlayBuffer("dubbing", dubbedAudio, format);
         }
@@ -1526,7 +2060,7 @@ public sealed class MainForm : Form
         {
             var pick = MessageBox.Show(
                 this,
-                "FFmpeg n'a pas été trouvé sur le PATH système. Voulez-vous sélectionner ffmpeg.exe manuellement ?\n(Sinon, utilisez « Exporter Audio... » pour obtenir la piste WAV/MP3 synchronisée.)",
+                "FFmpeg n'a pas été trouvé sur le PATH système. Voulez-vous sélectionner ffmpeg.exe manuellement ?\n(Sinon, utilisez « Audio » pour obtenir la piste WAV/MP3 synchronisée.)",
                 "FFmpeg requis pour remuxer le MP4",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Information);
@@ -1566,6 +2100,128 @@ public sealed class MainForm : Form
         {
             if (File.Exists(tempAudio)) File.Delete(tempAudio);
             _btnDubExportVideo.Enabled = true;
+        }
+    }
+
+    // --- Lab Audio & Effets DSP (Onglet 5) ---
+
+    private async void OnLabImportFileClicked(object? sender, EventArgs e)
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Filter = "Fichiers audio (*.wav;*.mp3;*.m4a;*.aac;*.wma)|*.wav;*.mp3;*.m4a;*.aac;*.wma|Tous les fichiers|*.*"
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        try
+        {
+            _lblLabStatus.Text = "Décodage du fichier audio...";
+            var samples = await Task.Run(() => AudioEffectsService.DecodeFileToMonoFloatSamples(dialog.FileName));
+            LoadSamplesIntoLab(samples, AudioEffectsService.DefaultSampleRate, Path.GetFileName(dialog.FileName), false);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Impossible de décoder l'audio : {ex.Message}", "Lab Audio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void SendBytesToLab(byte[]? bytes, string format, string label, bool switchToTab)
+    {
+        if (bytes is null || bytes.Length == 0)
+        {
+            MessageBox.Show(this, "Aucune piste audio disponible pour cette source.", "Lab Audio", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        try
+        {
+            var samples = AudioEffectsService.DecodeToMonoFloatSamples(bytes, format, out var rate);
+            LoadSamplesIntoLab(samples, rate, label, switchToTab);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Erreur de décodage : {ex.Message}", "Lab Audio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private void LoadSamplesIntoLab(float[] samples, int sampleRate, string label, bool switchToTab)
+    {
+        _labSourceSamples = samples;
+        _labSampleRate = sampleRate;
+        double duration = samples.Length / (double)sampleRate;
+
+        _lblLabSource.Text = $"{label} ({sampleRate} Hz · {duration:F2} s)";
+        _waveformPanel.SetSamples(samples);
+        _btnLabApply.Enabled = true;
+        _lblLabStatus.Text = $"Piste « {label} » chargée. Réglez vos effets et cliquez sur Appliquer le mastering.";
+
+        if (switchToTab)
+        {
+            _tabs.SelectedIndex = 4;
+        }
+    }
+
+    private void ApplyLabPreset(string presetKey)
+    {
+        var p = DspSettings.FromPreset(presetKey);
+        _trkLabSpeed.Value = Math.Clamp((int)Math.Round(p.Speed * 100), _trkLabSpeed.Minimum, _trkLabSpeed.Maximum);
+        _trkLabBass.Value = Math.Clamp((int)Math.Round(p.BassDb), _trkLabBass.Minimum, _trkLabBass.Maximum);
+        _trkLabMid.Value = Math.Clamp((int)Math.Round(p.MidDb), _trkLabMid.Minimum, _trkLabMid.Maximum);
+        _trkLabTreble.Value = Math.Clamp((int)Math.Round(p.TrebleDb), _trkLabTreble.Minimum, _trkLabTreble.Maximum);
+        _trkLabReverb.Value = Math.Clamp((int)Math.Round(p.ReverbMix * 100), _trkLabReverb.Minimum, _trkLabReverb.Maximum);
+        _chkLabCompressor.Checked = p.UseCompressor;
+        _chkLabNormalize.Checked = p.Normalize;
+    }
+
+    private async void OnApplyLabMasteringClicked(object? sender, EventArgs e)
+    {
+        if (_labSourceSamples is null || _labSourceSamples.Length == 0) return;
+
+        var format = _cmbLabFormat.SelectedItem?.ToString() ?? "wav";
+        var settings = new DspSettings
+        {
+            Speed = _trkLabSpeed.Value / 100f,
+            BassDb = _trkLabBass.Value,
+            MidDb = _trkLabMid.Value,
+            TrebleDb = _trkLabTreble.Value,
+            ReverbMix = _trkLabReverb.Value / 100f,
+            UseCompressor = _chkLabCompressor.Checked,
+            Normalize = _chkLabNormalize.Checked,
+            TrimSilence = _chkLabTrimSilence.Checked,
+            BgmFilePath = _labBgmPath,
+            BgmVolume = (float)_numLabBgmVol.Value / 100f
+        };
+
+        _btnLabApply.Enabled = false;
+        _lblLabStatus.Text = "Traitement DSP NAudio en cours...";
+
+        try
+        {
+            var (outputBytes, processedSamples) = await _audioEffects.ApplyMasteringAsync(
+                _labSourceSamples,
+                _labSampleRate,
+                settings,
+                format);
+
+            _labMasterBytes = outputBytes;
+            _labMasterFormat = format;
+            _waveformPanel.SetSamples(processedSamples);
+
+            _btnLabPlay.Enabled = true;
+            _btnLabPause.Enabled = true;
+            _btnLabStop.Enabled = true;
+            _btnLabExport.Enabled = true;
+
+            PlayBuffer("lab", outputBytes, format);
+        }
+        catch (Exception ex)
+        {
+            _lblLabStatus.Text = $"Erreur DSP : {ex.Message}";
+            MessageBox.Show(this, ex.Message, "Lab Audio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            _btnLabApply.Enabled = true;
         }
     }
 
@@ -1624,6 +2280,7 @@ public sealed class MainForm : Form
         if (_activePlayerContext == "narration") _lblNarrationStatus.Text = $"Narration — {stateLabel}";
         else if (_activePlayerContext == "dialogue") _lblDialogueStatus.Text = $"Discussion prête — {stateLabel}";
         else if (_activePlayerContext == "dubbing") _lblDubStatus.Text = $"Doublage prêt — {stateLabel}";
+        else if (_activePlayerContext == "lab") _lblLabStatus.Text = $"Master — {stateLabel}";
     }
 
     private void ExportAudio(byte[]? bytes, string format, string defaultPrefix)
